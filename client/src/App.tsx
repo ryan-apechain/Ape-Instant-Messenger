@@ -1,16 +1,20 @@
 import { Switch, Route } from "wouter";
-import { queryClient } from "./lib/queryClient";
-import { wagmiConfig } from "./lib/wagmi";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { WagmiProvider } from "wagmi";
+import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { GlyphWalletProvider } from "@use-glyph/sdk-react";
+import { apeChain } from "./lib/wagmi";
+import { mainnet } from "wagmi/chains";
+import type { Chain } from "viem";
 import Landing from "@/pages/Landing";
 import Messenger from "@/pages/Messenger";
 import Docs from "@/pages/Docs";
 import NotFound from "@/pages/not-found";
+
+const supportedChains: [Chain, ...Chain[]] = [apeChain as Chain, mainnet];
 
 function Router() {
   return (
@@ -26,7 +30,7 @@ function Router() {
 function App() {
   return (
     <ThemeProvider>
-      <WagmiProvider config={wagmiConfig}>
+      <GlyphWalletProvider chains={supportedChains} askForSignature={true}>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <TooltipProvider>
@@ -35,7 +39,7 @@ function App() {
             </TooltipProvider>
           </AuthProvider>
         </QueryClientProvider>
-      </WagmiProvider>
+      </GlyphWalletProvider>
     </ThemeProvider>
   );
 }

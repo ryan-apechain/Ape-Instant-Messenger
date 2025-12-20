@@ -1,9 +1,9 @@
-import { useDisconnect, useAccount, useConnect } from "wagmi";
-import { LogOut, Wallet, AlertCircle } from "lucide-react";
+import { useDisconnect, useAccount } from "wagmi";
+import { NativeGlyphConnectButton } from "@use-glyph/sdk-react";
+import { LogOut } from "lucide-react";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useToast } from "@/hooks/use-toast";
 
 interface WalletConnectButtonProps {
   className?: string;
@@ -13,40 +13,12 @@ interface WalletConnectButtonProps {
 
 export function WalletConnectButton({ className, size = "sm", testIdSuffix }: WalletConnectButtonProps) {
   const { address, isConnected } = useAccount();
-  const { connectors, connect, isPending, error } = useConnect();
   const { disconnect } = useDisconnect();
   const { user, logout } = useAuth();
-  const { toast } = useToast();
 
   const handleDisconnect = () => {
     logout();
     disconnect();
-  };
-
-  const hasInjectedWallet = typeof window !== 'undefined' && (window as any).ethereum;
-
-  const handleConnect = () => {
-    if (!hasInjectedWallet) {
-      toast({
-        title: "No Wallet Detected",
-        description: "Please install MetaMask or another Web3 wallet to connect.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const connector = connectors[0];
-    if (connector) {
-      connect({ connector }, {
-        onError: (err) => {
-          toast({
-            title: "Connection Failed",
-            description: err.message || "Failed to connect wallet. Please try again.",
-            variant: "destructive",
-          });
-        }
-      });
-    }
   };
 
   if (isConnected && address) {
@@ -69,16 +41,8 @@ export function WalletConnectButton({ className, size = "sm", testIdSuffix }: Wa
   }
 
   return (
-    <RetroButton
-      variant="primary"
-      size={size === "lg" ? "lg" : "sm"}
-      onClick={handleConnect}
-      disabled={isPending}
-      className={className}
-      data-testid={testIdSuffix ? `button-connect-wallet-${testIdSuffix}` : "button-connect-wallet"}
-    >
-      <Wallet className="w-3 h-3" />
-      {isPending ? "Connecting..." : "Connect Wallet"}
-    </RetroButton>
+    <div className={className} data-testid={testIdSuffix ? `button-connect-wallet-${testIdSuffix}` : "button-connect-wallet"}>
+      <NativeGlyphConnectButton />
+    </div>
   );
 }
