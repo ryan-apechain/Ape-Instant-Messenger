@@ -68,14 +68,14 @@ export default function Landing() {
     <div className={cn(
       "min-h-screen",
       isDark
-        ? "bg-gradient-to-br from-[#1a1a2e] via-[#16213e] to-[#0f3460]"
-        : "bg-gradient-to-br from-[#667eea] via-[#764ba2] to-[#6B8DD6]"
+        ? "bg-gradient-to-br from-[#0F2080] via-[#142B99] to-[#1835C0]"
+        : "bg-gradient-to-br from-[#1D3FE7] via-[#2444D9] to-[#1835C0]"
     )}>
       <header className={cn(
         "fixed top-0 left-0 right-0 z-50 border-b-2",
         isDark
-          ? "bg-[#1a1a2e]/95 backdrop-blur border-[#404040]"
-          : "bg-[#c0c0c0]/95 backdrop-blur border-[#808080]"
+          ? "bg-[#0F2080]/95 backdrop-blur border-[#142B99]"
+          : "bg-[#E8EDFF]/95 backdrop-blur border-[#1D3FE7]"
       )}>
         <div className="max-w-6xl mx-auto px-4 py-2 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">

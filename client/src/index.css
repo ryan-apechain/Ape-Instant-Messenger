@@ -2,7 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-/* AIM-INSPIRED RETRO THEME - LIGHT MODE */
+/* APECHAIN BRAND THEME - LIGHT MODE */
+/* Primary Palette: ApeChain Blue (46%), White (29%), Gray (20%), Accent (5%) */
 :root {
   --button-outline: rgba(0,0,0, .10);
   --badge-outline: rgba(0,0,0, .05);
@@ -10,43 +11,49 @@
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
   --background: 220 14% 96%;
-  --foreground: 220 13% 13%;
+  --foreground: 222 47% 11%;
   --border: 220 13% 85%;
   --card: 0 0% 100%;
-  --card-foreground: 220 13% 13%;
+  --card-foreground: 222 47% 11%;
   --card-border: 220 13% 88%;
-  --sidebar: 220 14% 93%;
-  --sidebar-foreground: 220 13% 13%;
-  --sidebar-border: 220 13% 85%;
-  --sidebar-primary: 43 96% 56%;
-  --sidebar-primary-foreground: 43 96% 10%;
-  --sidebar-accent: 210 100% 95%;
-  --sidebar-accent-foreground: 210 100% 20%;
-  --sidebar-ring: 43 96% 56%;
+  --sidebar: 227 84% 35%;
+  --sidebar-foreground: 0 0% 100%;
+  --sidebar-border: 227 84% 30%;
+  --sidebar-primary: 227 84% 48%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 227 84% 42%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 227 84% 48%;
   --popover: 0 0% 100%;
-  --popover-foreground: 220 13% 13%;
+  --popover-foreground: 222 47% 11%;
   --popover-border: 220 13% 85%;
-  --primary: 43 96% 56%;
-  --primary-foreground: 43 96% 10%;
-  --secondary: 210 14% 89%;
-  --secondary-foreground: 210 14% 20%;
+  --primary: 227 84% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 14% 92%;
+  --secondary-foreground: 222 47% 11%;
   --muted: 220 10% 92%;
   --muted-foreground: 220 10% 40%;
-  --accent: 210 100% 92%;
-  --accent-foreground: 210 100% 25%;
+  --accent: 227 84% 92%;
+  --accent-foreground: 227 84% 30%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
   --input: 220 13% 75%;
-  --ring: 43 96% 56%;
-  --chart-1: 43 96% 50%;
+  --ring: 227 84% 48%;
+  --chart-1: 227 84% 48%;
   --chart-2: 210 100% 50%;
   --chart-3: 142 72% 45%;
   --chart-4: 280 72% 50%;
   --chart-5: 25 95% 53%;
-  --font-sans: Arial, Helvetica, sans-serif;
+  --font-sans: "DM Sans", Arial, Helvetica, sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: Courier New, monospace;
+  --font-mono: "DM Mono", Courier New, monospace;
   --radius: .25rem;
+  
+  /* ApeChain Brand Colors */
+  --apechain-blue: 227 84% 48%;
+  --apechain-dark-blue: 227 84% 35%;
+  --apechain-light: 0 0% 100%;
+  --apechain-gray: 220 14% 96%;
   --shadow-2xs: 0px 1px 0px 0px hsl(0 0% 0% / 0.05);
   --shadow-xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.05);
   --shadow-sm: 0px 1px 3px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
@@ -80,40 +87,46 @@
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
-  --background: 220 15% 10%;
-  --foreground: 220 10% 98%;
-  --border: 220 15% 20%;
-  --card: 220 15% 13%;
-  --card-foreground: 220 10% 98%;
-  --card-border: 220 15% 18%;
-  --sidebar: 220 15% 12%;
-  --sidebar-foreground: 220 10% 98%;
-  --sidebar-border: 220 15% 18%;
-  --sidebar-primary: 43 96% 56%;
-  --sidebar-primary-foreground: 43 96% 10%;
-  --sidebar-accent: 210 60% 20%;
-  --sidebar-accent-foreground: 210 60% 90%;
-  --sidebar-ring: 43 96% 56%;
-  --popover: 220 15% 15%;
-  --popover-foreground: 220 10% 98%;
-  --popover-border: 220 15% 20%;
-  --primary: 43 96% 56%;
-  --primary-foreground: 43 96% 10%;
-  --secondary: 220 12% 22%;
-  --secondary-foreground: 220 12% 90%;
-  --muted: 220 10% 18%;
+  --background: 227 50% 8%;
+  --foreground: 0 0% 98%;
+  --border: 227 30% 18%;
+  --card: 227 40% 12%;
+  --card-foreground: 0 0% 98%;
+  --card-border: 227 30% 18%;
+  --sidebar: 227 84% 25%;
+  --sidebar-foreground: 0 0% 100%;
+  --sidebar-border: 227 84% 20%;
+  --sidebar-primary: 227 84% 55%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 227 84% 35%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 227 84% 55%;
+  --popover: 227 40% 14%;
+  --popover-foreground: 0 0% 98%;
+  --popover-border: 227 30% 20%;
+  --primary: 227 84% 55%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 227 30% 20%;
+  --secondary-foreground: 0 0% 90%;
+  --muted: 227 20% 18%;
   --muted-foreground: 220 10% 65%;
-  --accent: 210 60% 22%;
-  --accent-foreground: 210 60% 90%;
+  --accent: 227 60% 25%;
+  --accent-foreground: 227 60% 90%;
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
-  --input: 220 15% 30%;
-  --ring: 43 96% 56%;
-  --chart-1: 43 96% 65%;
+  --input: 227 30% 25%;
+  --ring: 227 84% 55%;
+  --chart-1: 227 84% 60%;
   --chart-2: 210 100% 65%;
   --chart-3: 142 72% 55%;
   --chart-4: 280 72% 60%;
   --chart-5: 25 95% 60%;
+  
+  /* ApeChain Brand Colors - Dark Mode */
+  --apechain-blue: 227 84% 55%;
+  --apechain-dark-blue: 227 84% 25%;
+  --apechain-light: 0 0% 98%;
+  --apechain-gray: 227 20% 18%;
   --shadow-2xs: 0px 1px 0px 0px hsl(0 0% 0% / 0.1);
   --shadow-xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.1);
   --shadow-sm: 0px 1px 3px 0px hsl(0 0% 0% / 0.2), 0px 1px 2px -1px hsl(0 0% 0% / 0.2);
@@ -233,13 +246,13 @@
     @apply bg-aim-yellow text-black;
   }
 
-  /* Window title bar gradient */
+  /* Window title bar gradient - ApeChain Blue */
   .title-bar-gradient {
-    background: linear-gradient(180deg, #0054E3 0%, #0047CC 50%, #003DB5 100%);
+    background: linear-gradient(180deg, #2444D9 0%, #1D3FE7 50%, #1835C0 100%);
   }
 
   .title-bar-gradient-dark {
-    background: linear-gradient(180deg, #1E3A5F 0%, #162D4D 50%, #0F203B 100%);
+    background: linear-gradient(180deg, #1835C0 0%, #142B99 50%, #0F2080 100%);
   }
 
   /* Retro scrollbar */

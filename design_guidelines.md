@@ -1,18 +1,38 @@
 # Ape Instant Messenger - Design Guidelines
 
-## Design Approach: 90s Nostalgia with Modern Web3 Integration
+## Design Approach: 90s Nostalgia with Modern Web3 Integration + ApeChain Brand
 
 **Primary Reference:** AOL Instant Messenger (AIM) circa 1997-2003
-**Core Principle:** Authentic retro aesthetic meeting modern cryptocurrency functionality
+**Brand Guidelines:** ApeChain official brand standards
+**Core Principle:** Authentic retro aesthetic meeting modern cryptocurrency functionality with ApeChain brand identity
+
+## Color Palette - ApeChain Brand
+
+**Primary Palette Distribution:** 46% Blue, 29% White, 20% Gray, 5% Accent
+
+**ApeChain Colors:**
+- Primary Blue: #1D3FE7 (hsl 227 84% 48%)
+- Dark Blue: #142B99 (hsl 227 84% 35%)
+- Light Blue/Accent: #E8EDFF (hsl 227 84% 92%)
+- White: #FFFFFF
+- Gray: #F0F2F8
+
+**Usage:**
+- Title bars, headers, primary actions: ApeChain Blue
+- Backgrounds (light mode): White and Light Gray
+- Backgrounds (dark mode): Dark Blue tones
+- Text on blue backgrounds: White
+- Accents and highlights: Light Blue
 
 ## Typography
 
-**Primary Font:** System fonts mimicking classic Windows UI
-- Headers: Arial Bold, 14-16px
-- Body: Arial Regular, 11-12px  
-- Usernames: Arial Bold, 12px
-- Timestamps: Arial Regular, 9px (gray)
-- Away Messages: Comic Sans MS, 11px (authentic 90s touch)
+**Primary Font:** DM Sans (ApeChain brand font)
+- Headers: DM Sans Bold, 14-16px
+- Body: DM Sans Regular, 11-12px  
+- Usernames: DM Sans Bold, 12px
+- Timestamps: DM Sans Regular, 9px (muted color)
+- Code/Technical: DM Mono
+- Away Messages: Comic Neue, 11px (retro touch)
 
 **Hierarchy:**
 - Window titles: Bold, 12px
@@ -42,7 +62,7 @@
 ### Landing Page Components
 
 **Hero Section:**
-- Retro gradient background (teal to purple)
+- ApeChain blue gradient background (#1D3FE7 to #142B99)
 - Large pixelated AIM-style logo
 - Tagline in classic system font
 - "Sign Up" and "Login" buttons styled as 3D beveled Windows 95 buttons

@@ -49,11 +49,13 @@ Ape Instant Messenger is a nostalgic AOL Instant Messenger-style chat applicatio
 7. **API Documentation** - Developer docs for SDK integration
 
 ## Design Guidelines
+- **ApeChain Brand Colors**: Primary Blue (#1D3FE7), Dark Blue (#142B99), Light Blue (#E8EDFF)
+- **Typography**: DM Sans for body text, DM Mono for code, Comic Neue for away messages
 - Strict retro 90s AIM aesthetic with beveled borders
-- Title bar gradients (blue for windows)
-- Comic Sans for away messages
+- Title bar gradients using ApeChain blue
 - 3D button effects with proper pressed states
-- Light/dark mode support while maintaining retro feel
+- Light/dark mode support while maintaining retro feel and brand colors
+- Color distribution: 46% blue, 29% white, 20% gray, 5% accent
 
 ## API Endpoints
 - `POST /api/auth/login` - Login with wallet address
