@@ -1,6 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
+import crypto from "crypto";
 import { storage } from "./storage";
 import { 
   generateAuthChallenge, 
@@ -148,7 +149,42 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     });
   });
 
-  // Auth routes - Challenge/Response flow
+  // Simple login - Glyph handles wallet authentication
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { walletAddress } = req.body;
+      if (!walletAddress) {
+        return res.status(400).json({ error: "Wallet address required" });
+      }
+
+      // Get or create user
+      let user = await storage.getUserByWallet(walletAddress);
+      if (!user) {
+        user = await storage.createUser({
+          walletAddress,
+          status: "online",
+          isProfileComplete: false,
+        });
+      } else {
+        user = await storage.updateUser(user.id, { status: "online" }) || user;
+      }
+
+      // Generate session token
+      const sessionToken = crypto.randomBytes(32).toString("hex");
+      const session = createSession(sessionToken, user.id, walletAddress);
+
+      return res.json({
+        user,
+        sessionToken,
+        expiresAt: session.expiresAt,
+      });
+    } catch (error: any) {
+      console.error("Login error:", error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Auth routes - Challenge/Response flow (legacy)
   app.post("/api/auth/challenge", async (req, res) => {
     try {
       const { walletAddress } = req.body;

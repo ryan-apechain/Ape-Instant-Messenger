@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
-import { useAccount, useDisconnect, useSignMessage } from "wagmi";
+import { useAccount, useDisconnect } from "wagmi";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -26,7 +26,6 @@ const SESSION_TOKEN_KEY = "ape_im_session_token";
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { address, isConnected } = useAccount();
   const { disconnect } = useDisconnect();
-  const { signMessageAsync } = useSignMessage();
   const { toast } = useToast();
   const [user, setUser] = useState<User | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(() => {
@@ -37,41 +36,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
   const [isLoading, setIsLoading] = useState(false);
 
-  // Secure login with signature
-  const secureLoginMutation = useMutation({
+  // Simple login - Glyph handles wallet authentication, we just sync with our backend
+  const loginMutation = useMutation({
     mutationFn: async (walletAddress: string) => {
-      // Step 1: Get challenge
-      const challengeResponse = await apiRequest("POST", "/api/auth/challenge", { walletAddress });
-      const { challenge } = await challengeResponse.json();
-
-      // Step 2: Sign the challenge
-      const signature = await signMessageAsync({ message: challenge });
-
-      // Step 3: Verify signature and get session
-      const verifyResponse = await apiRequest("POST", "/api/auth/verify", {
-        walletAddress,
-        signature,
-      });
-      return verifyResponse.json();
+      const response = await apiRequest("POST", "/api/auth/login", { walletAddress });
+      return response.json();
     },
     onSuccess: (data) => {
       setUser(data.user);
       if (data.sessionToken) {
         setSessionToken(data.sessionToken);
         localStorage.setItem(SESSION_TOKEN_KEY, data.sessionToken);
-        // Invalidate all cached queries to ensure they use the new token
         queryClient.invalidateQueries();
       }
     },
     onError: (error: Error) => {
-      console.error("Authentication failed:", error);
+      console.error("Login failed:", error);
       toast({
-        title: "Authentication Failed",
+        title: "Login Failed",
         description: error.message || "Please try connecting your wallet again.",
         variant: "destructive",
       });
-      // Disconnect wallet on auth failure
-      disconnect();
     },
   });
 
@@ -93,10 +78,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  // Auto-login when wallet connects
+  // Auto-login when wallet connects (Glyph handles the signature verification)
   useEffect(() => {
-    if (isConnected && address && !user && !secureLoginMutation.isPending) {
-      secureLoginMutation.mutate(address);
+    if (isConnected && address && !user && !loginMutation.isPending) {
+      loginMutation.mutate(address);
     } else if (!isConnected) {
       setUser(null);
       setSessionToken(null);
@@ -125,7 +110,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userData = await response.json();
         setUser(userData);
       } else {
-        // Session invalid, clear it
         setSessionToken(null);
         localStorage.removeItem(SESSION_TOKEN_KEY);
       }
@@ -136,12 +120,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async () => {
     if (address) {
-      await secureLoginMutation.mutateAsync(address);
+      await loginMutation.mutateAsync(address);
     }
-  }, [address, secureLoginMutation]);
+  }, [address, loginMutation]);
 
   const logout = useCallback(async () => {
-    // Notify server
     if (sessionToken) {
       try {
         await fetch("/api/auth/logout", {
@@ -174,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
-        isLoading: isLoading || secureLoginMutation.isPending,
+        isLoading: isLoading || loginMutation.isPending,
         isAuthenticated: !!user && isConnected && !!sessionToken,
         walletAddress: address,
         isConnected,
