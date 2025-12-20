@@ -1,37 +1,98 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
+import { 
+  generateAuthChallenge, 
+  verifyAuthSignature, 
+  createSession, 
+  getSession, 
+  invalidateSession,
+  type AuthSession 
+} from "./auth";
 import { insertUserSchema, insertMessageSchema, insertFriendSchema, insertConversationSchema, insertTipSchema } from "@shared/schema";
 import { z } from "zod";
 
 // Store connected clients for real-time messaging
-const clients = new Map<string, WebSocket>();
+const clients = new Map<string, { ws: WebSocket; session: AuthSession }>();
+
+// Helper to check if a user is a participant in a conversation
+async function isConversationMember(userId: string, conversationId: string): Promise<boolean> {
+  const conversation = await storage.getConversationWithDetails(conversationId);
+  if (!conversation) return false;
+  return conversation.participants.some((p: any) => p.userId === userId);
+}
+
+// Extend Express Request to include session
+declare global {
+  namespace Express {
+    interface Request {
+      authSession?: AuthSession;
+    }
+  }
+}
+
+// Authentication middleware
+function authMiddleware(req: Request, res: Response, next: NextFunction) {
+  const sessionToken = req.headers["x-session-token"] as string;
+  
+  if (!sessionToken) {
+    return res.status(401).json({ error: "Authentication required" });
+  }
+  
+  const session = getSession(sessionToken);
+  if (!session) {
+    return res.status(401).json({ error: "Invalid or expired session" });
+  }
+  
+  req.authSession = session;
+  next();
+}
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   // WebSocket setup for real-time messaging
   const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
 
   wss.on("connection", (ws, req) => {
-    let userId: string | null = null;
+    let authenticatedSession: AuthSession | null = null;
 
     ws.on("message", async (data) => {
       try {
         const message = JSON.parse(data.toString());
 
         if (message.type === "auth") {
-          userId = message.userId;
-          if (userId) {
-            clients.set(userId, ws);
+          // Authenticate WebSocket connection with session token
+          const session = getSession(message.sessionToken);
+          if (session) {
+            authenticatedSession = session;
+            clients.set(session.userId, { ws, session });
             // Update user status to online
-            await storage.updateUser(userId, { status: "online" });
+            await storage.updateUser(session.userId, { status: "online" });
+            ws.send(JSON.stringify({ type: "auth_success", userId: session.userId }));
+          } else {
+            ws.send(JSON.stringify({ type: "auth_error", error: "Invalid session" }));
+            ws.close();
           }
+          return;
         }
 
-        if (message.type === "message" && userId) {
+        // Reject messages if not authenticated
+        if (!authenticatedSession) {
+          ws.send(JSON.stringify({ type: "error", error: "Not authenticated" }));
+          return;
+        }
+
+        if (message.type === "message") {
+          // Verify user is a member of the conversation
+          const isMember = await isConversationMember(authenticatedSession.userId, message.conversationId);
+          if (!isMember) {
+            ws.send(JSON.stringify({ type: "error", error: "Not a member of this conversation" }));
+            return;
+          }
+
           const msg = await storage.createMessage({
             conversationId: message.conversationId,
-            senderId: userId,
+            senderId: authenticatedSession.userId,
             content: message.content,
             formatting: message.formatting,
           });
@@ -39,11 +100,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           // Broadcast to all participants
           const conv = await storage.getConversationWithDetails(message.conversationId);
           if (conv) {
-            const sender = await storage.getUser(userId);
+            const sender = await storage.getUser(authenticatedSession.userId);
             conv.participants.forEach((p: any) => {
               const client = clients.get(p.userId);
-              if (client && client.readyState === WebSocket.OPEN) {
-                client.send(JSON.stringify({
+              if (client && client.ws.readyState === WebSocket.OPEN) {
+                client.ws.send(JSON.stringify({
                   type: "message",
                   data: { ...msg, sender },
                 }));
@@ -52,16 +113,22 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           }
         }
 
-        if (message.type === "typing" && userId) {
+        if (message.type === "typing") {
+          // Verify user is a member of the conversation
+          const isMember = await isConversationMember(authenticatedSession.userId, message.conversationId);
+          if (!isMember) {
+            return; // Silently ignore typing for non-member conversations
+          }
+
           const conv = await storage.getConversationWithDetails(message.conversationId);
           if (conv) {
             conv.participants.forEach((p: any) => {
-              if (p.userId !== userId) {
+              if (p.userId !== authenticatedSession!.userId) {
                 const client = clients.get(p.userId);
-                if (client && client.readyState === WebSocket.OPEN) {
-                  client.send(JSON.stringify({
+                if (client && client.ws.readyState === WebSocket.OPEN) {
+                  client.ws.send(JSON.stringify({
                     type: "typing",
-                    data: { userId, conversationId: message.conversationId },
+                    data: { userId: authenticatedSession!.userId, conversationId: message.conversationId },
                   }));
                 }
               }
@@ -74,21 +141,42 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     });
 
     ws.on("close", async () => {
-      if (userId) {
-        clients.delete(userId);
-        await storage.updateUser(userId, { status: "offline" });
+      if (authenticatedSession) {
+        clients.delete(authenticatedSession.userId);
+        await storage.updateUser(authenticatedSession.userId, { status: "offline" });
       }
     });
   });
 
-  // Auth routes
-  app.post("/api/auth/login", async (req, res) => {
+  // Auth routes - Challenge/Response flow
+  app.post("/api/auth/challenge", async (req, res) => {
     try {
       const { walletAddress } = req.body;
       if (!walletAddress) {
         return res.status(400).json({ error: "Wallet address required" });
       }
 
+      const challenge = generateAuthChallenge(walletAddress);
+      return res.json({ challenge });
+    } catch (error: any) {
+      console.error("Challenge generation error:", error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/auth/verify", async (req, res) => {
+    try {
+      const { walletAddress, signature } = req.body;
+      if (!walletAddress || !signature) {
+        return res.status(400).json({ error: "Wallet address and signature required" });
+      }
+
+      const result = await verifyAuthSignature(walletAddress, signature);
+      if (!result.valid) {
+        return res.status(401).json({ error: result.error });
+      }
+
+      // Get or create user
       let user = await storage.getUserByWallet(walletAddress);
       if (!user) {
         user = await storage.createUser({
@@ -100,27 +188,41 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         user = await storage.updateUser(user.id, { status: "online" }) || user;
       }
 
-      return res.json(user);
+      // Create session
+      const session = createSession(result.sessionToken!, user.id, walletAddress);
+
+      return res.json({
+        user,
+        sessionToken: result.sessionToken,
+        expiresAt: session.expiresAt,
+      });
     } catch (error: any) {
-      console.error("Login error:", error);
+      console.error("Verification error:", error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/auth/logout", authMiddleware, async (req, res) => {
+    try {
+      const sessionToken = req.headers["x-session-token"] as string;
+      invalidateSession(sessionToken);
+      
+      if (req.authSession) {
+        await storage.updateUser(req.authSession.userId, { status: "offline" });
+      }
+      
+      return res.json({ success: true });
+    } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
   });
 
   // User routes
-  app.get("/api/users/me", async (req, res) => {
-    // In a real app, get user from session/JWT
-    // For now, we'll check a header
-    const walletAddress = req.headers["x-wallet-address"] as string;
-    if (!walletAddress) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
-
-    const user = await storage.getUserByWallet(walletAddress);
+  app.get("/api/users/me", authMiddleware, async (req, res) => {
+    const user = await storage.getUser(req.authSession!.userId);
     if (!user) {
-      return res.status(401).json({ error: "User not found" });
+      return res.status(404).json({ error: "User not found" });
     }
-
     return res.json(user);
   });
 
@@ -146,8 +248,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.patch("/api/users/:id", async (req, res) => {
+  app.patch("/api/users/:id", authMiddleware, async (req, res) => {
     try {
+      // Only allow users to update their own profile
+      if (req.authSession!.userId !== req.params.id) {
+        return res.status(403).json({ error: "Not authorized to update this user" });
+      }
+
       const updates = req.body;
       const user = await storage.updateUser(req.params.id, updates);
       if (!user) {
@@ -160,81 +267,41 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // Friends routes
-  app.get("/api/friends", async (req, res) => {
+  app.get("/api/friends", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      const friends = await storage.getFriends(user.id);
+      const friends = await storage.getFriends(req.authSession!.userId);
       return res.json(friends);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
   });
 
-  app.post("/api/friends", async (req, res) => {
+  app.post("/api/friends", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
       const { friendId } = req.body;
       if (!friendId) {
         return res.status(400).json({ error: "Friend ID required" });
       }
 
-      const friend = await storage.addFriend(user.id, friendId);
+      const friend = await storage.addFriend(req.authSession!.userId, friendId);
       return res.json(friend);
     } catch (error: any) {
       return res.status(400).json({ error: error.message });
     }
   });
 
-  app.post("/api/friends/:id/accept", async (req, res) => {
+  app.post("/api/friends/:id/accept", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      const friend = await storage.acceptFriend(user.id, req.params.id);
+      const friend = await storage.acceptFriend(req.authSession!.userId, req.params.id);
       return res.json(friend);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
   });
 
-  app.delete("/api/friends/:id", async (req, res) => {
+  app.delete("/api/friends/:id", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      await storage.removeFriend(user.id, req.params.id);
+      await storage.removeFriend(req.authSession!.userId, req.params.id);
       return res.json({ success: true });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
@@ -242,19 +309,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // Conversation routes
-  app.get("/api/conversations", async (req, res) => {
+  app.get("/api/conversations", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      const conversations = await storage.getConversations(user.id);
+      const conversations = await storage.getConversations(req.authSession!.userId);
       // Get details for each conversation
       const withDetails = await Promise.all(
         conversations.map((c) => storage.getConversationWithDetails(c.id))
@@ -265,27 +322,19 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.post("/api/conversations", async (req, res) => {
+  app.post("/api/conversations", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
       const { participantIds, isGroup, name } = req.body;
 
       if (!participantIds || participantIds.length === 0) {
         return res.status(400).json({ error: "Participants required" });
       }
 
+      const userId = req.authSession!.userId;
+
       // For 1-on-1 conversations, check if one already exists
       if (!isGroup && participantIds.length === 1) {
-        const existing = await storage.findDirectConversation(user.id, participantIds[0]);
+        const existing = await storage.findDirectConversation(userId, participantIds[0]);
         if (existing) {
           const withDetails = await storage.getConversationWithDetails(existing.id);
           return res.json(withDetails);
@@ -293,7 +342,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       const conversation = await storage.createConversation(
-        { createdBy: user.id, isGroup: isGroup || false, name },
+        { createdBy: userId, isGroup: isGroup || false, name },
         participantIds
       );
 
@@ -304,8 +353,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.get("/api/conversations/:id", async (req, res) => {
+  app.get("/api/conversations/:id", authMiddleware, async (req, res) => {
     try {
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(req.authSession!.userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
       const conversation = await storage.getConversationWithDetails(req.params.id);
       if (!conversation) {
         return res.status(404).json({ error: "Conversation not found" });
@@ -316,8 +371,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.get("/api/conversations/:id/messages", async (req, res) => {
+  app.get("/api/conversations/:id/messages", authMiddleware, async (req, res) => {
     try {
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(req.authSession!.userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
       const limit = parseInt(req.query.limit as string) || 50;
       const messages = await storage.getMessages(req.params.id, limit);
       return res.json(messages);
@@ -326,21 +387,22 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.post("/api/conversations/:id/messages", async (req, res) => {
+  app.post("/api/conversations/:id/messages", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(req.authSession!.userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
       }
 
       const { content, formatting } = req.body;
       if (!content) {
         return res.status(400).json({ error: "Content required" });
+      }
+
+      const user = await storage.getUser(req.authSession!.userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
       }
 
       const message = await storage.createMessage({
@@ -355,8 +417,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (conv) {
         conv.participants.forEach((p: any) => {
           const client = clients.get(p.userId);
-          if (client && client.readyState === WebSocket.OPEN) {
-            client.send(JSON.stringify({
+          if (client && client.ws.readyState === WebSocket.OPEN) {
+            client.ws.send(JSON.stringify({
               type: "message",
               data: { ...message, sender: user },
             }));
@@ -371,33 +433,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // Tips routes
-  app.get("/api/tips", async (req, res) => {
+  app.get("/api/tips", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      const tips = await storage.getTips(user.id);
+      const tips = await storage.getTips(req.authSession!.userId);
       return res.json(tips);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
   });
 
-  app.post("/api/tips", async (req, res) => {
+  app.post("/api/tips", authMiddleware, async (req, res) => {
     try {
-      const walletAddress = req.headers["x-wallet-address"] as string;
-      if (!walletAddress) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const user = await storage.getUserByWallet(walletAddress);
+      const user = await storage.getUser(req.authSession!.userId);
       if (!user) {
         return res.status(401).json({ error: "User not found" });
       }
@@ -411,6 +458,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       // Create message for the tip if in a conversation
       let messageId: string | undefined;
       if (conversationId) {
+        // Verify user is a member of the conversation
+        const isMember = await isConversationMember(req.authSession!.userId, conversationId);
+        if (!isMember) {
+          return res.status(403).json({ error: "Not a member of this conversation" });
+        }
+
         const recipient = await storage.getUser(recipientId);
         const message = await storage.createMessage({
           conversationId,

@@ -2,21 +2,18 @@ import { useDisconnect, useAccount, useConnect } from "wagmi";
 import { LogOut, Wallet } from "lucide-react";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 
 interface WalletConnectButtonProps {
   className?: string;
-  variant?: "default" | "landing";
   size?: "sm" | "lg";
 }
 
-export function WalletConnectButton({ className, variant = "default", size = "sm" }: WalletConnectButtonProps) {
+export function WalletConnectButton({ className, size = "sm" }: WalletConnectButtonProps) {
   const { address, isConnected } = useAccount();
   const { connectors, connect, isPending } = useConnect();
   const { disconnect } = useDisconnect();
   const { user, logout } = useAuth();
-  const { theme } = useTheme();
 
   const handleDisconnect = () => {
     logout();
@@ -24,10 +21,10 @@ export function WalletConnectButton({ className, variant = "default", size = "sm
   };
 
   const handleConnect = () => {
-    // Get the glyph connector (should be the first one configured)
-    const glyphConnector = connectors[0];
-    if (glyphConnector) {
-      connect({ connector: glyphConnector });
+    // Get the first available connector (injected wallet like MetaMask, Glyph, etc.)
+    const connector = connectors[0];
+    if (connector) {
+      connect({ connector });
     }
   };
 
@@ -57,10 +54,10 @@ export function WalletConnectButton({ className, variant = "default", size = "sm
       onClick={handleConnect}
       disabled={isPending}
       className={className}
-      data-testid="button-connect-glyph"
+      data-testid="button-connect-wallet"
     >
       <Wallet className="w-3 h-3" />
-      {isPending ? "Connecting..." : "Connect with Glyph"}
+      {isPending ? "Connecting..." : "Connect Wallet"}
     </RetroButton>
   );
 }

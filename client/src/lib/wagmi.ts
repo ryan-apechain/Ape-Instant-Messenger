@@ -1,6 +1,6 @@
 import { http, createConfig } from "wagmi";
 import { mainnet } from "wagmi/chains";
-import { glyphWalletConnector } from "@use-glyph/sdk-react";
+import { injected } from "wagmi/connectors";
 
 // ApeChain configuration
 export const apeChain = {
@@ -22,7 +22,11 @@ export const apeChain = {
 
 export const wagmiConfig = createConfig({
   chains: [apeChain, mainnet],
-  connectors: [glyphWalletConnector()],
+  connectors: [
+    injected({
+      shimDisconnect: true,
+    }),
+  ],
   transports: {
     [apeChain.id]: http(),
     [mainnet.id]: http(),
