@@ -1,0 +1,347 @@
+import { useState, useRef, useEffect } from "react";
+import { Send, Bold, Italic, Underline, Smile, Gift, Coins, Image } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { RetroWindow } from "@/components/retro/RetroWindow";
+import { RetroButton } from "@/components/retro/RetroButton";
+import { RetroTextarea } from "@/components/retro/RetroTextarea";
+import { StatusIndicator } from "@/components/retro/StatusIndicator";
+import { TypingIndicator } from "@/components/retro/TypingIndicator";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
+import type { User, MessageWithSender, ConversationWithDetails } from "@shared/schema";
+import { format } from "date-fns";
+
+interface ChatWindowProps {
+  recipient: User | null;
+  conversation?: ConversationWithDetails | null;
+  onClose: () => void;
+  onOpenTipModal: (recipientId: string) => void;
+}
+
+interface FormattingState {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  color: string;
+}
+
+export function ChatWindow({
+  recipient,
+  conversation,
+  onClose,
+  onOpenTipModal,
+}: ChatWindowProps) {
+  const { user } = useAuth();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+  const [message, setMessage] = useState("");
+  const [formatting, setFormatting] = useState<FormattingState>({
+    bold: false,
+    italic: false,
+    underline: false,
+    color: "#000000",
+  });
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
+    queryKey: ["/api/conversations", conversation?.id, "messages"],
+    enabled: !!conversation?.id,
+    refetchInterval: 3000,
+  });
+
+  const sendMessageMutation = useMutation({
+    mutationFn: async (content: string) => {
+      if (!conversation?.id) {
+        const createRes = await apiRequest("POST", "/api/conversations", {
+          participantIds: [recipient?.id],
+          isGroup: false,
+        });
+        const newConv = await createRes.json();
+        const msgRes = await apiRequest("POST", `/api/conversations/${newConv.id}/messages`, {
+          content,
+          formatting,
+        });
+        return msgRes.json();
+      }
+      const res = await apiRequest("POST", `/api/conversations/${conversation.id}/messages`, {
+        content,
+        formatting,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      setMessage("");
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+    },
+  });
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const handleSend = () => {
+    if (message.trim() && !sendMessageMutation.isPending) {
+      sendMessageMutation.mutate(message.trim());
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const toggleFormatting = (key: keyof Omit<FormattingState, "color">) => {
+    setFormatting((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const getInitials = (username?: string | null) => {
+    if (!username) return "?";
+    return username.slice(0, 2).toUpperCase();
+  };
+
+  const formatMessageContent = (content: string, fmt?: any) => {
+    let className = "text-xs";
+    if (fmt?.bold) className += " font-bold";
+    if (fmt?.italic) className += " italic";
+    if (fmt?.underline) className += " underline";
+    
+    const style: React.CSSProperties = {};
+    if (fmt?.color && fmt.color !== "#000000") {
+      style.color = fmt.color;
+    }
+
+    return <span className={className} style={style}>{content}</span>;
+  };
+
+  const emojis = ["😀", "😂", "😍", "🤔", "👍", "👎", "🎉", "🔥", "💯", "❤️", "😎", "🙌"];
+
+  if (!recipient) {
+    return (
+      <div className={cn(
+        "flex-1 flex items-center justify-center",
+        isDark ? "bg-[#1a1a1a]" : "bg-[#f5f5f5]"
+      )}>
+        <div className="text-center text-muted-foreground">
+          <p className="text-sm">Select a buddy to start chatting</p>
+          <p className="text-xs mt-1">or add new buddies to your list</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <RetroWindow
+      title={`${recipient.username || "Unknown"} - Instant Message`}
+      onClose={onClose}
+      className="flex-1 flex flex-col min-h-0"
+    >
+      <div className="flex flex-col h-full">
+        <div className={cn(
+          "flex items-center gap-2 px-3 py-2 border-b",
+          isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
+        )}>
+          <div className="relative">
+            <Avatar className="w-10 h-10 border border-border">
+              <AvatarImage src={recipient.profilePicture || undefined} />
+              <AvatarFallback className="text-sm bg-muted">
+                {getInitials(recipient.username)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="absolute -bottom-0.5 -right-0.5">
+              <StatusIndicator status={recipient.status as any || "offline"} />
+            </div>
+          </div>
+          <div className="flex-1">
+            <div className="text-sm font-bold">{recipient.username}</div>
+            {recipient.awayMessage && recipient.status === "away" && (
+              <div className="text-[11px] text-muted-foreground italic font-comic">
+                {recipient.awayMessage}
+              </div>
+            )}
+          </div>
+          <RetroButton
+            size="sm"
+            onClick={() => onOpenTipModal(recipient.id)}
+            title="Send crypto tip"
+            data-testid="button-open-tip"
+          >
+            <Coins className="w-3 h-3 text-aim-yellow" />
+            Tip
+          </RetroButton>
+        </div>
+
+        <div className={cn(
+          "flex-1 overflow-y-auto p-3 space-y-2 retro-scrollbar",
+          isDark ? "bg-[#1a1a1a]" : "bg-white"
+        )}>
+          {isLoading ? (
+            <div className="flex items-center justify-center h-full">
+              <TypingIndicator />
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
+              No messages yet. Say hello!
+            </div>
+          ) : (
+            messages.map((msg) => {
+              const isOwn = msg.senderId === user?.id;
+              return (
+                <div
+                  key={msg.id}
+                  className={cn("flex gap-2", isOwn && "flex-row-reverse")}
+                >
+                  <Avatar className="w-6 h-6 flex-shrink-0 border border-border">
+                    <AvatarImage src={msg.sender?.profilePicture || undefined} />
+                    <AvatarFallback className="text-[8px] bg-muted">
+                      {getInitials(msg.sender?.username)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div
+                    className={cn(
+                      "max-w-[70%] px-3 py-2 rounded-sm",
+                      isOwn
+                        ? isDark
+                          ? "bg-aim-blue/30 text-white"
+                          : "bg-aim-lightBlue text-black"
+                        : isDark
+                        ? "bg-[#2a2a2a] text-white"
+                        : "bg-[#f0f0f0] text-black"
+                    )}
+                  >
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <span className="text-[10px] font-bold">
+                        {msg.sender?.username}
+                      </span>
+                      <span className="text-[9px] text-muted-foreground">
+                        {format(new Date(msg.createdAt), "h:mm a")}
+                      </span>
+                    </div>
+                    {formatMessageContent(msg.content, msg.formatting)}
+                    {msg.tips && msg.tips.length > 0 && (
+                      <div className="mt-1 flex items-center gap-1 text-[10px] text-aim-yellow">
+                        <Coins className="w-3 h-3" />
+                        <span>Tip attached</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        <div className={cn(
+          "border-t",
+          isDark ? "border-[#404040]" : "border-[#c0c0c0]"
+        )}>
+          <div className={cn(
+            "flex items-center gap-1 px-2 py-1 border-b",
+            isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#e8e8e8]"
+          )}>
+            <RetroButton
+              size="sm"
+              variant={formatting.bold ? "primary" : "default"}
+              onClick={() => toggleFormatting("bold")}
+              data-testid="button-format-bold"
+            >
+              <Bold className="w-3 h-3" />
+            </RetroButton>
+            <RetroButton
+              size="sm"
+              variant={formatting.italic ? "primary" : "default"}
+              onClick={() => toggleFormatting("italic")}
+              data-testid="button-format-italic"
+            >
+              <Italic className="w-3 h-3" />
+            </RetroButton>
+            <RetroButton
+              size="sm"
+              variant={formatting.underline ? "primary" : "default"}
+              onClick={() => toggleFormatting("underline")}
+              data-testid="button-format-underline"
+            >
+              <Underline className="w-3 h-3" />
+            </RetroButton>
+            <div className="w-px h-4 bg-border mx-1" />
+            <input
+              type="color"
+              value={formatting.color}
+              onChange={(e) => setFormatting((prev) => ({ ...prev, color: e.target.value }))}
+              className="w-6 h-6 border-none cursor-pointer"
+              title="Text color"
+              data-testid="input-text-color"
+            />
+            <div className="w-px h-4 bg-border mx-1" />
+            <div className="relative">
+              <RetroButton
+                size="sm"
+                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                data-testid="button-emoji-picker"
+              >
+                <Smile className="w-3 h-3" />
+              </RetroButton>
+              {showEmojiPicker && (
+                <div className={cn(
+                  "absolute bottom-full left-0 mb-1 p-2 grid grid-cols-6 gap-1 z-50",
+                  isDark ? "bg-[#2a2a2a] border-[#404040]" : "bg-white border-[#c0c0c0]",
+                  "border-2 shadow-lg"
+                )}>
+                  {emojis.map((emoji) => (
+                    <button
+                      key={emoji}
+                      onClick={() => {
+                        setMessage((prev) => prev + emoji);
+                        setShowEmojiPicker(false);
+                        textareaRef.current?.focus();
+                      }}
+                      className="w-6 h-6 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-sm"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="p-2 flex gap-2">
+            <RetroTextarea
+              ref={textareaRef}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Type your message..."
+              rows={3}
+              className={cn(
+                formatting.bold && "font-bold",
+                formatting.italic && "italic",
+                formatting.underline && "underline"
+              )}
+              style={{ color: formatting.color !== "#000000" ? formatting.color : undefined }}
+              data-testid="input-message"
+            />
+            <div className="flex flex-col gap-1">
+              <RetroButton
+                variant="primary"
+                onClick={handleSend}
+                disabled={!message.trim() || sendMessageMutation.isPending}
+                className="flex-1"
+                data-testid="button-send-message"
+              >
+                <Send className="w-4 h-4" />
+              </RetroButton>
+            </div>
+          </div>
+        </div>
+      </div>
+    </RetroWindow>
+  );
+}

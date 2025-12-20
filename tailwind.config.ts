@@ -6,12 +6,11 @@ export default {
   theme: {
     extend: {
       borderRadius: {
-        lg: ".5625rem", /* 9px */
-        md: ".375rem", /* 6px */
-        sm: ".1875rem", /* 3px */
+        lg: ".5625rem",
+        md: ".375rem",
+        sm: ".1875rem",
       },
       colors: {
-        // Flat / base colors (regular buttons)
         background: "hsl(var(--background) / <alpha-value>)",
         foreground: "hsl(var(--foreground) / <alpha-value>)",
         border: "hsl(var(--border) / <alpha-value>)",
@@ -73,7 +72,7 @@ export default {
         "sidebar-accent": {
           DEFAULT: "hsl(var(--sidebar-accent) / <alpha-value>)",
           foreground: "hsl(var(--sidebar-accent-foreground) / <alpha-value>)",
-          border: "var(--sidebar-accent-border)"
+          border: "var(--sidebar-accent-border)",
         },
         status: {
           online: "rgb(34 197 94)",
@@ -81,11 +80,29 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+        aim: {
+          yellow: "#FFCC00",
+          blue: "#0066CC",
+          lightBlue: "#CCE5FF",
+          gray: "#C0C0C0",
+          darkGray: "#808080",
+          windowBg: "#ECE9D8",
+          titleBar: "#0054E3",
+          titleBarDark: "#1E3A5F",
+        },
       },
       fontFamily: {
-        sans: ["var(--font-sans)"],
-        serif: ["var(--font-serif)"],
-        mono: ["var(--font-mono)"],
+        sans: ["Arial", "Helvetica", "sans-serif"],
+        serif: ["Georgia", "serif"],
+        mono: ["Courier New", "monospace"],
+        comic: ["Comic Sans MS", "cursive"],
+      },
+      boxShadow: {
+        "retro-outset": "inset -1px -1px 0 #404040, inset 1px 1px 0 #ffffff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf",
+        "retro-inset": "inset 1px 1px 0 #404040, inset -1px -1px 0 #ffffff, inset 2px 2px 0 #808080, inset -2px -2px 0 #dfdfdf",
+        "retro-button": "inset -1px -1px 0 #404040, inset 1px 1px 0 #ffffff",
+        "retro-button-pressed": "inset 1px 1px 0 #404040, inset -1px -1px 0 #ffffff",
+        "window": "2px 2px 0 rgba(0,0,0,0.2)",
       },
       keyframes: {
         "accordion-down": {
@@ -96,10 +113,25 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        "bounce-dots": {
+          "0%, 80%, 100%": { transform: "translateY(0)" },
+          "40%": { transform: "translateY(-4px)" },
+        },
+        "pop-in": {
+          "0%": { transform: "scale(0.95)", opacity: "0" },
+          "100%": { transform: "scale(1)", opacity: "1" },
+        },
+        "coin-flip": {
+          "0%": { transform: "rotateY(0deg)" },
+          "100%": { transform: "rotateY(360deg)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "bounce-dots": "bounce-dots 1.4s ease-in-out infinite",
+        "pop-in": "pop-in 0.15s ease-out",
+        "coin-flip": "coin-flip 0.5s ease-in-out",
       },
     },
   },

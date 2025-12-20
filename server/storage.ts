@@ -1,38 +1,322 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { eq, or, and, ilike, desc, sql } from "drizzle-orm";
+import { db } from "./db";
+import {
+  users,
+  friends,
+  friendCategories,
+  conversations,
+  conversationParticipants,
+  messages,
+  tips,
+  type User,
+  type InsertUser,
+  type Friend,
+  type InsertFriend,
+  type FriendCategory,
+  type InsertFriendCategory,
+  type Conversation,
+  type InsertConversation,
+  type ConversationParticipant,
+  type InsertConversationParticipant,
+  type Message,
+  type InsertMessage,
+  type Tip,
+  type InsertTip,
+} from "@shared/schema";
 
 export interface IStorage {
+  // Users
   getUser(id: string): Promise<User | undefined>;
+  getUserByWallet(walletAddress: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, updates: Partial<User>): Promise<User | undefined>;
+  searchUsers(query: string): Promise<User[]>;
+
+  // Friends
+  getFriends(userId: string): Promise<{ friends: (Friend & { friend: User })[]; categories: FriendCategory[] }>;
+  addFriend(userId: string, friendId: string): Promise<Friend>;
+  acceptFriend(userId: string, friendId: string): Promise<Friend | undefined>;
+  removeFriend(userId: string, friendId: string): Promise<void>;
+
+  // Friend Categories
+  getCategories(userId: string): Promise<FriendCategory[]>;
+  createCategory(category: InsertFriendCategory): Promise<FriendCategory>;
+  updateCategory(id: string, updates: Partial<FriendCategory>): Promise<FriendCategory | undefined>;
+  deleteCategory(id: string): Promise<void>;
+
+  // Conversations
+  getConversations(userId: string): Promise<Conversation[]>;
+  getConversation(id: string): Promise<Conversation | undefined>;
+  getConversationWithDetails(id: string): Promise<any>;
+  createConversation(conversation: InsertConversation, participantIds: string[]): Promise<Conversation>;
+  findDirectConversation(userId1: string, userId2: string): Promise<Conversation | undefined>;
+
+  // Messages
+  getMessages(conversationId: string, limit?: number): Promise<(Message & { sender: User; tips?: Tip[] })[]>;
+  createMessage(message: InsertMessage): Promise<Message>;
+
+  // Tips
+  getTips(userId: string): Promise<Tip[]>;
+  createTip(tip: InsertTip): Promise<Tip>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  // Users
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getUserByWallet(walletAddress: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.walletAddress, walletAddress));
+    return user;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  async updateUser(id: string, updates: Partial<User>): Promise<User | undefined> {
+    const [user] = await db.update(users).set(updates).where(eq(users.id, id)).returning();
+    return user;
+  }
+
+  async searchUsers(query: string): Promise<User[]> {
+    if (!query || query.length < 2) return [];
+    return db.select().from(users).where(ilike(users.username, `%${query}%`)).limit(20);
+  }
+
+  // Friends
+  async getFriends(userId: string): Promise<{ friends: (Friend & { friend: User })[]; categories: FriendCategory[] }> {
+    const friendsList = await db
+      .select({
+        friend: friends,
+        friendUser: users,
+      })
+      .from(friends)
+      .innerJoin(users, eq(friends.friendId, users.id))
+      .where(and(eq(friends.userId, userId), eq(friends.status, "accepted")));
+
+    const categoriesList = await db.select().from(friendCategories).where(eq(friendCategories.userId, userId));
+
+    return {
+      friends: friendsList.map((f) => ({ ...f.friend, friend: f.friendUser })),
+      categories: categoriesList,
+    };
+  }
+
+  async addFriend(userId: string, friendId: string): Promise<Friend> {
+    // Check for existing friend request
+    const [existing] = await db
+      .select()
+      .from(friends)
+      .where(
+        or(
+          and(eq(friends.userId, userId), eq(friends.friendId, friendId)),
+          and(eq(friends.userId, friendId), eq(friends.friendId, userId))
+        )
+      );
+
+    if (existing) {
+      throw new Error("Friend request already exists");
+    }
+
+    const [friend] = await db
+      .insert(friends)
+      .values({
+        userId,
+        friendId,
+        status: "pending",
+      })
+      .returning();
+
+    return friend;
+  }
+
+  async acceptFriend(userId: string, friendId: string): Promise<Friend | undefined> {
+    const [friend] = await db
+      .update(friends)
+      .set({ status: "accepted" })
+      .where(and(eq(friends.userId, friendId), eq(friends.friendId, userId)))
+      .returning();
+
+    if (friend) {
+      // Create the reverse relationship
+      await db.insert(friends).values({
+        userId,
+        friendId,
+        status: "accepted",
+      });
+    }
+
+    return friend;
+  }
+
+  async removeFriend(userId: string, friendId: string): Promise<void> {
+    await db
+      .delete(friends)
+      .where(
+        or(
+          and(eq(friends.userId, userId), eq(friends.friendId, friendId)),
+          and(eq(friends.userId, friendId), eq(friends.friendId, userId))
+        )
+      );
+  }
+
+  // Friend Categories
+  async getCategories(userId: string): Promise<FriendCategory[]> {
+    return db.select().from(friendCategories).where(eq(friendCategories.userId, userId));
+  }
+
+  async createCategory(category: InsertFriendCategory): Promise<FriendCategory> {
+    const [created] = await db.insert(friendCategories).values(category).returning();
+    return created;
+  }
+
+  async updateCategory(id: string, updates: Partial<FriendCategory>): Promise<FriendCategory | undefined> {
+    const [updated] = await db.update(friendCategories).set(updates).where(eq(friendCategories.id, id)).returning();
+    return updated;
+  }
+
+  async deleteCategory(id: string): Promise<void> {
+    await db.delete(friendCategories).where(eq(friendCategories.id, id));
+  }
+
+  // Conversations
+  async getConversations(userId: string): Promise<Conversation[]> {
+    const result = await db
+      .select({
+        conversation: conversations,
+      })
+      .from(conversationParticipants)
+      .innerJoin(conversations, eq(conversationParticipants.conversationId, conversations.id))
+      .where(eq(conversationParticipants.userId, userId))
+      .orderBy(desc(conversations.lastMessageAt));
+
+    return result.map((r) => r.conversation);
+  }
+
+  async getConversation(id: string): Promise<Conversation | undefined> {
+    const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
+    return conv;
+  }
+
+  async getConversationWithDetails(id: string): Promise<any> {
+    const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
+    if (!conv) return undefined;
+
+    const participants = await db
+      .select({
+        participant: conversationParticipants,
+        user: users,
+      })
+      .from(conversationParticipants)
+      .innerJoin(users, eq(conversationParticipants.userId, users.id))
+      .where(eq(conversationParticipants.conversationId, id));
+
+    const lastMessages = await db
+      .select()
+      .from(messages)
+      .where(eq(messages.conversationId, id))
+      .orderBy(desc(messages.createdAt))
+      .limit(1);
+
+    return {
+      ...conv,
+      participants: participants.map((p) => ({ ...p.participant, user: p.user })),
+      lastMessage: lastMessages[0],
+    };
+  }
+
+  async createConversation(conversation: InsertConversation, participantIds: string[]): Promise<Conversation> {
+    const [conv] = await db.insert(conversations).values(conversation).returning();
+
+    // Add all participants including the creator
+    const allParticipants = [...new Set([conversation.createdBy, ...participantIds])];
+    await db.insert(conversationParticipants).values(
+      allParticipants.map((userId) => ({
+        conversationId: conv.id,
+        userId,
+      }))
+    );
+
+    return conv;
+  }
+
+  async findDirectConversation(userId1: string, userId2: string): Promise<Conversation | undefined> {
+    // Find a non-group conversation where both users are participants
+    const result = await db.execute(sql`
+      SELECT c.* FROM conversations c
+      JOIN conversation_participants cp1 ON c.id = cp1.conversation_id
+      JOIN conversation_participants cp2 ON c.id = cp2.conversation_id
+      WHERE c.is_group = false
+      AND cp1.user_id = ${userId1}
+      AND cp2.user_id = ${userId2}
+      LIMIT 1
+    `);
+
+    return result.rows[0] as Conversation | undefined;
+  }
+
+  // Messages
+  async getMessages(conversationId: string, limit = 50): Promise<(Message & { sender: User; tips?: Tip[] })[]> {
+    const result = await db
+      .select({
+        message: messages,
+        sender: users,
+      })
+      .from(messages)
+      .innerJoin(users, eq(messages.senderId, users.id))
+      .where(eq(messages.conversationId, conversationId))
+      .orderBy(messages.createdAt)
+      .limit(limit);
+
+    // Get tips for these messages
+    const messageIds = result.map((r) => r.message.id);
+    const allTips =
+      messageIds.length > 0
+        ? await db.select().from(tips).where(sql`${tips.messageId} = ANY(${messageIds})`)
+        : [];
+
+    return result.map((r) => ({
+      ...r.message,
+      sender: r.sender,
+      tips: allTips.filter((t) => t.messageId === r.message.id),
+    }));
+  }
+
+  async createMessage(message: InsertMessage): Promise<Message> {
+    const [msg] = await db.insert(messages).values(message).returning();
+
+    // Update conversation's lastMessageAt
+    await db
+      .update(conversations)
+      .set({ lastMessageAt: new Date() })
+      .where(eq(conversations.id, message.conversationId));
+
+    return msg;
+  }
+
+  // Tips
+  async getTips(userId: string): Promise<Tip[]> {
+    return db
+      .select()
+      .from(tips)
+      .where(or(eq(tips.senderId, userId), eq(tips.recipientId, userId)))
+      .orderBy(desc(tips.createdAt));
+  }
+
+  async createTip(tip: InsertTip): Promise<Tip> {
+    const [created] = await db.insert(tips).values(tip).returning();
+    return created;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
