@@ -103,7 +103,7 @@ export default {
         serif: ["Georgia", "serif"],
         mono: ["DM Mono", "Courier New", "monospace"],
         comic: ["Comic Neue", "Comic Sans MS", "cursive"],
-        headline: ["DM Sans", "Arial", "sans-serif"],
+        headline: ["Manuka", "DM Sans", "Arial", "sans-serif"],
       },
       boxShadow: {
         "retro-outset": "inset -1px -1px 0 #404040, inset 1px 1px 0 #ffffff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf",

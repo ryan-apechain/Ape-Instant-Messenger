@@ -126,7 +126,7 @@ export default function Landing() {
           </div>
 
           <h2 className={cn(
-            "text-3xl md:text-4xl font-bold mb-4",
+            "text-3xl md:text-5xl font-headline font-black mb-4 tracking-tight",
             "text-white drop-shadow-lg"
           )}>
             Messaging, Reimagined for Web3
@@ -198,7 +198,7 @@ export default function Landing() {
           isDark ? "bg-[#1a1a1a]/50" : "bg-white/10"
         )}>
           <div className="max-w-4xl mx-auto px-4">
-            <h3 className="text-2xl font-bold text-center text-white mb-12">
+            <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
               Everything You Loved, Plus Web3
             </h3>
             <div className="grid md:grid-cols-2 gap-6">
@@ -234,7 +234,7 @@ export default function Landing() {
 
         <section className="py-16">
           <div className="max-w-4xl mx-auto px-4">
-            <h3 className="text-2xl font-bold text-center text-white mb-12">
+            <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
               What People Are Saying
             </h3>
             <div className="space-y-4 max-w-md mx-auto">

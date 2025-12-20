@@ -27,6 +27,9 @@
 ## Typography
 
 **Primary Font:** DM Sans (ApeChain brand font)
+**Headline Font:** Manuka Bold/Black (ApeChain brand headlines)
+
+- Headlines/H1-H3: Manuka Bold/Black, tracking-tight
 - Headers: DM Sans Bold, 14-16px
 - Body: DM Sans Regular, 11-12px  
 - Usernames: DM Sans Bold, 12px

@@ -2,6 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Manuka Font - ApeChain Brand Headlines */
+@font-face {
+  font-family: 'Manuka';
+  src: url('/fonts/Manuka-Bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manuka';
+  src: url('/fonts/Manuka-Black.otf') format('opentype');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* APECHAIN BRAND THEME - LIGHT MODE */
 /* Primary Palette: ApeChain Blue (46%), White (29%), Gray (20%), Accent (5%) */
 :root {
