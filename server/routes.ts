@@ -11,6 +11,7 @@ import {
   invalidateSession,
   type AuthSession 
 } from "./auth";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { insertUserSchema, insertMessageSchema, insertFriendSchema, insertConversationSchema, insertTipSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -148,6 +149,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
     });
   });
+
+  // Register object storage routes for file uploads
+  registerObjectStorageRoutes(app);
 
   // Simple login - Glyph handles wallet authentication
   app.post("/api/auth/login", async (req, res) => {
@@ -299,6 +303,49 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       return res.json(user);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // NFT routes - Fetch NFTs from wallet using ApeChain
+  app.get("/api/nfts/:walletAddress", authMiddleware, async (req, res) => {
+    try {
+      const { walletAddress } = req.params;
+      
+      // Using Alchemy NFT API for ApeChain
+      const alchemyApiKey = process.env.ALCHEMY_API_KEY;
+      
+      if (!alchemyApiKey) {
+        // Return empty array if no API key configured
+        return res.json([]);
+      }
+      
+      // ApeChain mainnet endpoint
+      const url = `https://apechain-mainnet.g.alchemy.com/nft/v3/${alchemyApiKey}/getNFTsForOwner?owner=${walletAddress}&withMetadata=true&pageSize=50`;
+      
+      const response = await fetch(url, {
+        headers: { "accept": "application/json" }
+      });
+      
+      if (!response.ok) {
+        console.error("Alchemy API error:", await response.text());
+        return res.json([]);
+      }
+      
+      const data = await response.json();
+      
+      // Transform to our NFT format
+      const nfts = (data.ownedNfts || []).map((nft: any) => ({
+        contractAddress: nft.contract?.address || "",
+        tokenId: nft.tokenId || "",
+        name: nft.name || nft.title || `Token #${nft.tokenId}`,
+        image: nft.image?.cachedUrl || nft.image?.thumbnailUrl || nft.image?.originalUrl || nft.raw?.metadata?.image || "",
+        collection: nft.contract?.name || "Unknown Collection",
+      })).filter((nft: any) => nft.image); // Only return NFTs with images
+      
+      return res.json(nfts);
+    } catch (error: any) {
+      console.error("NFT fetch error:", error);
+      return res.json([]);
     }
   });
 

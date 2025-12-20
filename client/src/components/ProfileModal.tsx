@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Camera, X, Check, Twitter, Send as Telegram, Mail } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import { useState, useRef } from "react";
+import { Camera, X, Check, Twitter, Send as Telegram, Mail, Upload, Loader2, Image as ImageIcon } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { RetroInput } from "@/components/retro/RetroInput";
@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useToast } from "@/hooks/use-toast";
+import { useUpload } from "@/hooks/use-upload";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import {
@@ -19,6 +20,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -28,11 +35,20 @@ interface ProfileModalProps {
 
 type Status = "online" | "away" | "busy" | "offline";
 
+interface NFTAsset {
+  contractAddress: string;
+  tokenId: string;
+  name: string;
+  image: string;
+  collection: string;
+}
+
 export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: ProfileModalProps) {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, walletAddress } = useAuth();
   const { theme } = useTheme();
   const { toast } = useToast();
   const isDark = theme === "dark";
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [username, setUsername] = useState(user?.username || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -41,10 +57,68 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   const [awayMessage, setAwayMessage] = useState(user?.awayMessage || "");
   const [status, setStatus] = useState<Status>((user?.status as Status) || "online");
   const [profilePicture, setProfilePicture] = useState(user?.profilePicture || "");
+  const [selectedNft, setSelectedNft] = useState<NFTAsset | null>(null);
+  const [pfpTab, setPfpTab] = useState<string>("upload");
+
+  const { uploadFile, isUploading } = useUpload({
+    onSuccess: (response) => {
+      // Use the objectPath directly - it will be served from the same origin
+      setProfilePicture(response.objectPath);
+      toast({
+        title: "Image uploaded",
+        description: "Your profile picture has been uploaded successfully.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Upload failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Fetch NFTs from wallet
+  const { data: nfts, isLoading: isLoadingNfts } = useQuery<NFTAsset[]>({
+    queryKey: ["/api/nfts", walletAddress],
+    enabled: !!walletAddress && pfpTab === "nft",
+  });
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith("image/")) {
+      toast({
+        title: "Invalid file type",
+        description: "Please select an image file (PNG, JPG, GIF, etc.)",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: "File too large",
+        description: "Please select an image under 5MB",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    await uploadFile(file);
+  };
+
+  const handleNftSelect = (nft: NFTAsset) => {
+    setSelectedNft(nft);
+    setProfilePicture(nft.image);
+  };
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const updates = {
+      const updates: any = {
         username,
         email,
         xUsername,
@@ -54,6 +128,16 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
         profilePicture,
         isProfileComplete: true,
       };
+
+      // If using NFT as PFP, save the contract info
+      if (selectedNft) {
+        updates.nftPfpContract = selectedNft.contractAddress;
+        updates.nftPfpTokenId = selectedNft.tokenId;
+      } else {
+        updates.nftPfpContract = null;
+        updates.nftPfpTokenId = null;
+      }
+
       return updateUser(updates);
     },
     onSuccess: () => {
@@ -98,10 +182,10 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
         title={isInitialSetup ? "Complete Your Profile" : "Edit Profile"}
         onClose={isInitialSetup ? undefined : onClose}
         showControls={!isInitialSetup}
-        className="w-full max-w-md animate-pop-in"
+        className="w-full max-w-md animate-pop-in max-h-[90vh] overflow-hidden"
       >
         <div className={cn(
-          "p-4 space-y-4",
+          "p-4 space-y-4 overflow-y-auto max-h-[70vh]",
           isDark ? "bg-[#2a2a2a]" : "bg-[#f5f5f5]"
         )}>
           {isInitialSetup && (
@@ -113,39 +197,107 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
             </div>
           )}
 
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              <Avatar className="w-20 h-20 border-2 border-border">
+          {/* Profile Picture Section */}
+          <div className="space-y-3">
+            <label className="text-[10px] font-bold uppercase text-muted-foreground block">
+              Profile Picture
+            </label>
+            
+            <div className="flex items-start gap-4">
+              <Avatar className="w-20 h-20 border-2 border-border shrink-0">
                 <AvatarImage src={profilePicture || undefined} />
                 <AvatarFallback className="text-xl bg-muted">
                   {getInitials(username)}
                 </AvatarFallback>
               </Avatar>
-              <label className="absolute -bottom-1 -right-1 cursor-pointer">
-                <div className={cn(
-                  "w-7 h-7 rounded-full flex items-center justify-center border-2",
-                  isDark
-                    ? "bg-[#404040] border-[#606060]"
-                    : "bg-[#e0e0e0] border-white"
-                )}>
-                  <Camera className="w-3.5 h-3.5" />
-                </div>
-                <input
-                  type="text"
-                  className="hidden"
-                  placeholder="Enter image URL"
-                />
-              </label>
-            </div>
-            <div className="flex-1 space-y-2">
-              <RetroInput
-                placeholder="Profile picture URL"
-                value={profilePicture}
-                onChange={(e) => setProfilePicture(e.target.value)}
-                data-testid="input-profile-picture"
-              />
-              <div className="text-[10px] text-muted-foreground">
-                Enter a URL for your profile picture, or connect an NFT PFP
+
+              <div className="flex-1">
+                <Tabs value={pfpTab} onValueChange={setPfpTab} className="w-full">
+                  <TabsList className="w-full h-7 mb-2">
+                    <TabsTrigger value="upload" className="text-[10px] flex-1 gap-1">
+                      <Upload className="w-3 h-3" />
+                      Upload
+                    </TabsTrigger>
+                    <TabsTrigger value="nft" className="text-[10px] flex-1 gap-1">
+                      <ImageIcon className="w-3 h-3" />
+                      NFT
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="upload" className="mt-0">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFileSelect}
+                      className="hidden"
+                      data-testid="input-file-upload"
+                    />
+                    <RetroButton
+                      variant="default"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isUploading}
+                      className="w-full"
+                      data-testid="button-upload-image"
+                    >
+                      {isUploading ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          Uploading...
+                        </>
+                      ) : (
+                        <>
+                          <Camera className="w-3 h-3" />
+                          Choose Image
+                        </>
+                      )}
+                    </RetroButton>
+                    <p className="text-[9px] text-muted-foreground mt-1">
+                      PNG, JPG or GIF. Max 5MB.
+                    </p>
+                  </TabsContent>
+
+                  <TabsContent value="nft" className="mt-0">
+                    {isLoadingNfts ? (
+                      <div className="flex items-center justify-center py-4">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span className="text-xs ml-2">Loading NFTs...</span>
+                      </div>
+                    ) : nfts && nfts.length > 0 ? (
+                      <div className="grid grid-cols-4 gap-1 max-h-24 overflow-y-auto">
+                        {nfts.map((nft) => (
+                          <button
+                            key={`${nft.contractAddress}-${nft.tokenId}`}
+                            onClick={() => handleNftSelect(nft)}
+                            className={cn(
+                              "aspect-square rounded-sm overflow-hidden border-2 transition-all",
+                              selectedNft?.tokenId === nft.tokenId && selectedNft?.contractAddress === nft.contractAddress
+                                ? "border-aim-blue ring-1 ring-aim-blue"
+                                : "border-transparent hover:border-muted-foreground/50"
+                            )}
+                            data-testid={`button-nft-${nft.tokenId}`}
+                          >
+                            <img
+                              src={nft.image}
+                              alt={nft.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center py-3">
+                        <p className="text-xs text-muted-foreground">
+                          No NFTs found in your wallet
+                        </p>
+                        <p className="text-[9px] text-muted-foreground mt-1">
+                          Connect your wallet with NFTs to use them as your profile picture
+                        </p>
+                      </div>
+                    )}
+                  </TabsContent>
+                </Tabs>
               </div>
             </div>
           </div>
@@ -176,25 +328,25 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                   <SelectItem value="online">
                     <div className="flex items-center gap-2">
                       <StatusIndicator status="online" size="sm" />
-                      <span>Online</span>
+                      Online
                     </div>
                   </SelectItem>
                   <SelectItem value="away">
                     <div className="flex items-center gap-2">
                       <StatusIndicator status="away" size="sm" />
-                      <span>Away</span>
+                      Away
                     </div>
                   </SelectItem>
                   <SelectItem value="busy">
                     <div className="flex items-center gap-2">
                       <StatusIndicator status="busy" size="sm" />
-                      <span>Busy</span>
+                      Busy
                     </div>
                   </SelectItem>
                   <SelectItem value="offline">
                     <div className="flex items-center gap-2">
                       <StatusIndicator status="offline" size="sm" />
-                      <span>Appear Offline</span>
+                      Invisible
                     </div>
                   </SelectItem>
                 </SelectContent>
@@ -209,11 +361,11 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                 value={awayMessage}
                 onChange={(e) => setAwayMessage(e.target.value)}
                 placeholder="brb getting snacks..."
-                rows={2}
-                className="font-comic"
+                maxLength={200}
+                className="h-16 resize-none"
                 data-testid="input-away-message"
               />
-              <div className="text-[10px] text-muted-foreground mt-1">
+              <div className="text-[9px] text-muted-foreground mt-0.5">
                 Displayed when your status is set to Away
               </div>
             </div>
@@ -221,19 +373,21 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground mb-1 flex items-center gap-1">
-                  <Mail className="w-3 h-3" /> Email
+                  <Mail className="w-3 h-3" />
+                  Email
                 </label>
                 <RetroInput
-                  type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
+                  type="email"
                   data-testid="input-email"
                 />
               </div>
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground mb-1 flex items-center gap-1">
-                  <Twitter className="w-3 h-3" /> X Username
+                  <Twitter className="w-3 h-3" />
+                  X Username
                 </label>
                 <RetroInput
                   value={xUsername}
@@ -246,42 +400,57 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
 
             <div>
               <label className="text-[10px] font-bold uppercase text-muted-foreground mb-1 flex items-center gap-1">
-                <Telegram className="w-3 h-3" /> Telegram Username
+                <Telegram className="w-3 h-3" />
+                Telegram Username
               </label>
               <RetroInput
                 value={telegramUsername}
                 onChange={(e) => setTelegramUsername(e.target.value)}
                 placeholder="@username"
-                data-testid="input-telegram-username"
+                data-testid="input-telegram"
               />
             </div>
 
             <div className={cn(
-              "p-3 border-2 text-xs",
-              isDark ? "bg-[#1a1a1a] border-[#404040]" : "bg-white border-[#c0c0c0]"
+              "p-3 border-2 rounded-none",
+              isDark ? "bg-[#1a1a1a] border-[#404040]" : "bg-[#e8e8e8] border-[#c0c0c0]"
             )}>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="font-bold">Wallet Address</span>
+              <div className="text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                Wallet Address
               </div>
-              <code className="text-[10px] text-muted-foreground break-all">
-                {user?.walletAddress || "Not connected"}
-              </code>
+              <div className="text-xs font-mono break-all">
+                {user?.walletAddress}
+              </div>
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
             {!isInitialSetup && (
-              <RetroButton variant="default" onClick={onClose} data-testid="button-cancel">
+              <RetroButton
+                variant="default"
+                onClick={onClose}
+                data-testid="button-cancel"
+              >
                 Cancel
               </RetroButton>
             )}
             <RetroButton
               variant="primary"
               onClick={handleSave}
-              disabled={saveMutation.isPending}
+              disabled={saveMutation.isPending || isUploading}
               data-testid="button-save-profile"
             >
-              {saveMutation.isPending ? "Saving..." : isInitialSetup ? "Get Started" : "Save"}
+              {saveMutation.isPending ? (
+                <>
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <Check className="w-3 h-3" />
+                  {isInitialSetup ? "Get Started" : "Save Changes"}
+                </>
+              )}
             </RetroButton>
           </div>
         </div>
