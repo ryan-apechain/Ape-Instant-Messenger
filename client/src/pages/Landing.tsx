@@ -106,7 +106,7 @@ export default function Landing() {
               <Code className="w-3 h-3" />
               API Docs
             </RetroButton>
-            <WalletConnectButton />
+            <WalletConnectButton testIdSuffix="header" />
           </div>
         </div>
       </header>
@@ -141,7 +141,7 @@ export default function Landing() {
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
-            <WalletConnectButton />
+            <WalletConnectButton testIdSuffix="hero" />
             <RetroButton
               variant="default"
               size="lg"

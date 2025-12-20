@@ -7,9 +7,10 @@ import { cn } from "@/lib/utils";
 interface WalletConnectButtonProps {
   className?: string;
   size?: "sm" | "lg";
+  testIdSuffix?: string;
 }
 
-export function WalletConnectButton({ className, size = "sm" }: WalletConnectButtonProps) {
+export function WalletConnectButton({ className, size = "sm", testIdSuffix }: WalletConnectButtonProps) {
   const { address, isConnected } = useAccount();
   const { connectors, connect, isPending } = useConnect();
   const { disconnect } = useDisconnect();
@@ -54,7 +55,7 @@ export function WalletConnectButton({ className, size = "sm" }: WalletConnectBut
       onClick={handleConnect}
       disabled={isPending}
       className={className}
-      data-testid="button-connect-wallet"
+      data-testid={testIdSuffix ? `button-connect-wallet-${testIdSuffix}` : "button-connect-wallet"}
     >
       <Wallet className="w-3 h-3" />
       {isPending ? "Connecting..." : "Connect Wallet"}

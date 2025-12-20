@@ -59,6 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.sessionToken) {
         setSessionToken(data.sessionToken);
         localStorage.setItem(SESSION_TOKEN_KEY, data.sessionToken);
+        // Invalidate all cached queries to ensure they use the new token
+        queryClient.invalidateQueries();
       }
     },
     onError: (error: Error) => {
