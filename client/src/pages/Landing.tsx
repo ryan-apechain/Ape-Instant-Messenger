@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { MessageCircle, Users, Coins, Lock, Code, ChevronRight } from "lucide-react";
 import { useAccount } from "wagmi";
@@ -7,6 +7,7 @@ import { RetroWindow } from "@/components/retro/RetroWindow";
 import { ApeIcon, AIMIcon } from "@/components/retro/AIMIcon";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WalletConnectButton } from "@/components/WalletConnectButton";
+import { ProfileModal } from "@/components/ProfileModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
@@ -57,12 +58,25 @@ export default function Landing() {
   const { isAuthenticated, user } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  const [showProfileSetup, setShowProfileSetup] = useState(false);
 
+  // Show profile setup when authenticated but profile not complete
   useEffect(() => {
-    if (isAuthenticated && user?.isProfileComplete) {
-      navigate("/messenger");
+    if (isAuthenticated && user) {
+      if (user.isProfileComplete) {
+        navigate("/messenger");
+      } else {
+        setShowProfileSetup(true);
+      }
+    } else {
+      setShowProfileSetup(false);
     }
   }, [isAuthenticated, user, navigate]);
+
+  const handleProfileComplete = () => {
+    setShowProfileSetup(false);
+    navigate("/messenger");
+  };
 
   return (
     <div className={cn(
@@ -320,6 +334,13 @@ export default function Landing() {
           </div>
         </div>
       </footer>
+
+      {/* Profile setup modal for new users */}
+      <ProfileModal
+        isOpen={showProfileSetup}
+        onClose={handleProfileComplete}
+        isInitialSetup={true}
+      />
     </div>
   );
 }

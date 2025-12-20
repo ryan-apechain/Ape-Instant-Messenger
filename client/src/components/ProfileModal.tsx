@@ -59,12 +59,10 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
     onSuccess: () => {
       toast({
         title: "Profile saved",
-        description: "Your profile has been updated successfully.",
+        description: isInitialSetup ? "Welcome to Ape Instant Messenger!" : "Your profile has been updated successfully.",
       });
       queryClient.invalidateQueries({ queryKey: ["/api/users/me"] });
-      if (!isInitialSetup) {
-        onClose();
-      }
+      onClose();
     },
     onError: (error: any) => {
       toast({
