@@ -14,7 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 import type { User, ConversationWithDetails } from "@shared/schema";
-import { Code, HelpCircle } from "lucide-react";
+import { Code, HelpCircle, Users, MessageSquare } from "lucide-react";
 
 export default function Messenger() {
   const [, navigate] = useLocation();
@@ -29,6 +29,9 @@ export default function Messenger() {
   const [showTipModal, setShowTipModal] = useState(false);
   const [showGroupChatModal, setShowGroupChatModal] = useState(false);
   const [tipRecipientId, setTipRecipientId] = useState<string | null>(null);
+  
+  // Mobile view state: 'buddies' or 'chat'
+  const [mobileView, setMobileView] = useState<'buddies' | 'chat'>('buddies');
   
   // Track if initial profile check has been done
   const initialCheckDone = useRef(false);
@@ -83,6 +86,8 @@ export default function Messenger() {
         c.participants.some((p) => p.userId === selectedFriend.id)
     );
     setSelectedConversation(existingConv || null);
+    // Switch to chat view on mobile
+    setMobileView('chat');
   };
 
   const handleOpenTipModal = (recipientId: string) => {
@@ -93,11 +98,15 @@ export default function Messenger() {
   const handleCloseChat = () => {
     setSelectedUser(null);
     setSelectedConversation(null);
+    // Switch back to buddies view on mobile
+    setMobileView('buddies');
   };
 
   const handleGroupCreated = (conversation: ConversationWithDetails) => {
     setSelectedUser(null);
     setSelectedConversation(conversation);
+    // Switch to chat view on mobile
+    setMobileView('chat');
   };
 
   if (isLoading) {
@@ -158,8 +167,45 @@ export default function Messenger() {
         </div>
       </header>
 
+      {/* Mobile bottom navigation */}
+      <div className={cn(
+        "md:hidden flex border-t-2",
+        isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#808080] bg-[#e0e0e0]"
+      )}>
+        <button
+          onClick={() => setMobileView('buddies')}
+          className={cn(
+            "flex-1 flex flex-col items-center gap-1 py-3 transition-colors",
+            mobileView === 'buddies'
+              ? isDark ? "bg-aim-blue/20 text-aim-blue" : "bg-aim-blue/10 text-aim-darkBlue"
+              : "text-muted-foreground"
+          )}
+          data-testid="button-mobile-buddies"
+        >
+          <Users className="w-5 h-5" />
+          <span className="text-xs font-medium">Buddies</span>
+        </button>
+        <button
+          onClick={() => setMobileView('chat')}
+          className={cn(
+            "flex-1 flex flex-col items-center gap-1 py-3 transition-colors",
+            mobileView === 'chat'
+              ? isDark ? "bg-aim-blue/20 text-aim-blue" : "bg-aim-blue/10 text-aim-darkBlue"
+              : "text-muted-foreground"
+          )}
+          data-testid="button-mobile-chat"
+        >
+          <MessageSquare className="w-5 h-5" />
+          <span className="text-xs font-medium">Chat</span>
+        </button>
+      </div>
+
       <div className="flex-1 flex min-h-0">
-        <div className="w-64 flex-shrink-0 border-r-2 border-inherit">
+        {/* Buddy List - hidden on mobile when viewing chat */}
+        <div className={cn(
+          "md:w-64 md:flex-shrink-0 md:border-r-2 border-inherit md:block",
+          mobileView === 'buddies' ? "flex-1" : "hidden"
+        )}>
           <BuddyList
             onSelectUser={handleSelectUser}
             onOpenProfile={() => setShowProfileModal(true)}
@@ -169,7 +215,11 @@ export default function Messenger() {
           />
         </div>
 
-        <div className="flex-1 flex flex-col min-w-0">
+        {/* Chat Window - hidden on mobile when viewing buddies */}
+        <div className={cn(
+          "md:flex-1 md:flex md:flex-col min-w-0",
+          mobileView === 'chat' ? "flex-1 flex flex-col" : "hidden md:flex"
+        )}>
           <ChatWindow
             recipient={selectedUser}
             conversation={selectedConversation}

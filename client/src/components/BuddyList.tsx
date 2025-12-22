@@ -116,7 +116,7 @@ export function BuddyList({
         key={friend.id}
         onClick={() => onSelectUser(friend)}
         className={cn(
-          "w-full flex items-center gap-2 px-2 py-1 text-left transition-none",
+          "w-full flex items-center gap-2 md:gap-2 gap-3 px-2 md:px-2 px-3 py-2 md:py-1 text-left transition-none",
           isSelected
             ? isDark
               ? "bg-aim-blue/30"
@@ -126,9 +126,9 @@ export function BuddyList({
         data-testid={`buddy-item-${friend.id}`}
       >
         <div className="relative flex-shrink-0">
-          <Avatar className="w-8 h-8 border border-border">
+          <Avatar className="w-10 h-10 md:w-8 md:h-8 border border-border">
             <AvatarImage src={friend.profilePicture || undefined} />
-            <AvatarFallback className="text-[10px] bg-muted">
+            <AvatarFallback className="text-xs md:text-[10px] bg-muted">
               {getInitials(friend.username)}
             </AvatarFallback>
           </Avatar>
@@ -137,9 +137,9 @@ export function BuddyList({
           </div>
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-xs font-medium truncate">{friend.username || "Unknown"}</div>
+          <div className="text-sm md:text-xs font-medium truncate">{friend.username || "Unknown"}</div>
           {friend.awayMessage && friend.status === "away" && (
-            <div className="text-[10px] text-muted-foreground truncate italic font-comic">
+            <div className="text-xs md:text-[10px] text-muted-foreground truncate italic font-comic">
               {friend.awayMessage}
             </div>
           )}
@@ -162,15 +162,15 @@ export function BuddyList({
         <button
           onClick={() => toggleCategory(categoryId)}
           className={cn(
-            "w-full flex items-center gap-1 px-2 py-1 text-left font-bold text-xs",
+            "w-full flex items-center gap-1 px-2 md:px-2 px-3 py-2 md:py-1 text-left font-bold text-sm md:text-xs",
             isDark ? "text-white/80" : "text-black/80"
           )}
           data-testid={`category-toggle-${categoryId}`}
         >
           {isExpanded ? (
-            <ChevronDown className="w-3 h-3" />
+            <ChevronDown className="w-4 h-4 md:w-3 md:h-3" />
           ) : (
-            <ChevronRight className="w-3 h-3" />
+            <ChevronRight className="w-4 h-4 md:w-3 md:h-3" />
           )}
           <span>{title}</span>
           <span className="text-muted-foreground">({displayCount})</span>
@@ -189,41 +189,41 @@ export function BuddyList({
       <div
         key={request.id}
         className={cn(
-          "w-full flex items-center gap-2 px-2 py-1",
+          "w-full flex items-center gap-2 md:gap-2 gap-3 px-2 md:px-2 px-3 py-2 md:py-1",
           "hover:bg-black/5 dark:hover:bg-white/5"
         )}
         data-testid={`pending-request-${requester.id}`}
       >
         <div className="relative flex-shrink-0">
-          <Avatar className="w-8 h-8 border border-border">
+          <Avatar className="w-10 h-10 md:w-8 md:h-8 border border-border">
             <AvatarImage src={requester.profilePicture || undefined} />
-            <AvatarFallback className="text-[10px] bg-muted">
+            <AvatarFallback className="text-xs md:text-[10px] bg-muted">
               {getInitials(requester.username)}
             </AvatarFallback>
           </Avatar>
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-xs font-medium truncate">{requester.username || "Unknown"}</div>
-          <div className="text-[10px] text-muted-foreground">wants to be your buddy</div>
+          <div className="text-sm md:text-xs font-medium truncate">{requester.username || "Unknown"}</div>
+          <div className="text-xs md:text-[10px] text-muted-foreground">wants to be your buddy</div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2 md:gap-1">
           <RetroButton
             size="sm"
             onClick={() => acceptFriendMutation.mutate(requester.id)}
             disabled={acceptFriendMutation.isPending}
-            className="p-1 min-h-0 h-6 w-6"
+            className="p-1 min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0 md:h-6 md:w-6"
             data-testid={`button-accept-${requester.id}`}
           >
-            <Check className="w-3 h-3 text-green-500" />
+            <Check className="w-4 h-4 md:w-3 md:h-3 text-green-500" />
           </RetroButton>
           <RetroButton
             size="sm"
             onClick={() => rejectFriendMutation.mutate(requester.id)}
             disabled={rejectFriendMutation.isPending}
-            className="p-1 min-h-0 h-6 w-6"
+            className="p-1 min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0 md:h-6 md:w-6"
             data-testid={`button-reject-${requester.id}`}
           >
-            <X className="w-3 h-3 text-red-500" />
+            <X className="w-4 h-4 md:w-3 md:h-3 text-red-500" />
           </RetroButton>
         </div>
       </div>
@@ -240,15 +240,15 @@ export function BuddyList({
         <button
           onClick={() => toggleCategory("pending")}
           className={cn(
-            "w-full flex items-center gap-1 px-2 py-1 text-left font-bold text-xs",
+            "w-full flex items-center gap-1 px-2 md:px-2 px-3 py-2 md:py-1 text-left font-bold text-sm md:text-xs",
             isDark ? "text-yellow-400" : "text-yellow-600"
           )}
           data-testid="category-toggle-pending"
         >
           {isExpanded ? (
-            <ChevronDown className="w-3 h-3" />
+            <ChevronDown className="w-4 h-4 md:w-3 md:h-3" />
           ) : (
-            <ChevronRight className="w-3 h-3" />
+            <ChevronRight className="w-4 h-4 md:w-3 md:h-3" />
           )}
           <span>Friend Requests</span>
           <span className="text-muted-foreground">({pendingRequests.length})</span>
@@ -269,53 +269,56 @@ export function BuddyList({
     >
       <div className="flex flex-col h-full">
         <div className={cn(
-          "p-2 border-b",
+          "p-2 md:p-2 p-3 border-b",
           isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
         )}>
           <div className="flex items-center gap-2 mb-2">
             <div className="relative flex-1">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground" />
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 md:w-3 md:h-3 text-muted-foreground" />
               <RetroInput
                 type="search"
                 placeholder="Search buddies..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-7 text-[11px]"
+                className="pl-8 md:pl-7 text-sm md:text-[11px] h-10 md:h-auto"
                 data-testid="input-buddy-search"
               />
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2 md:gap-1">
             <RetroButton
               size="sm"
               onClick={onOpenUserSearch}
-              className="flex-1"
+              className="flex-1 min-h-[40px] md:min-h-0"
               data-testid="button-add-buddy"
             >
-              <UserPlus className="w-3 h-3" />
-              Add Buddy
+              <UserPlus className="w-4 h-4 md:w-3 md:h-3" />
+              <span className="text-sm md:text-xs">Add Buddy</span>
             </RetroButton>
             <RetroButton
               size="sm"
               onClick={onOpenGroupChat}
               title="Start Group Chat"
+              className="min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0"
               data-testid="button-group-chat"
             >
-              <Users className="w-3 h-3" />
+              <Users className="w-4 h-4 md:w-3 md:h-3" />
             </RetroButton>
             <RetroButton
               size="sm"
               onClick={onOpenProfile}
+              className="min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0"
               data-testid="button-open-profile"
             >
-              <Settings className="w-3 h-3" />
+              <Settings className="w-4 h-4 md:w-3 md:h-3" />
             </RetroButton>
             <RetroButton
               size="sm"
               onClick={logout}
+              className="min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0"
               data-testid="button-logout"
             >
-              <LogOut className="w-3 h-3" />
+              <LogOut className="w-4 h-4 md:w-3 md:h-3" />
             </RetroButton>
           </div>
         </div>
@@ -330,13 +333,13 @@ export function BuddyList({
         </div>
 
         <div className={cn(
-          "p-2 border-t flex items-center gap-2",
+          "p-2 md:p-2 p-3 border-t flex items-center gap-2 md:gap-2 gap-3",
           isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
         )}>
           <div className="relative">
-            <Avatar className="w-8 h-8 border border-border">
+            <Avatar className="w-10 h-10 md:w-8 md:h-8 border border-border">
               <AvatarImage src={user?.profilePicture || undefined} />
-              <AvatarFallback className="text-[10px] bg-muted">
+              <AvatarFallback className="text-xs md:text-[10px] bg-muted">
                 {getInitials(user?.username)}
               </AvatarFallback>
             </Avatar>
@@ -345,9 +348,9 @@ export function BuddyList({
             </div>
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-xs font-bold truncate">{user?.username || "Guest"}</div>
+            <div className="text-sm md:text-xs font-bold truncate">{user?.username || "Guest"}</div>
             {user?.awayMessage && (
-              <div className="text-[10px] text-muted-foreground truncate italic">
+              <div className="text-xs md:text-[10px] text-muted-foreground truncate italic">
                 {user.awayMessage}
               </div>
             )}

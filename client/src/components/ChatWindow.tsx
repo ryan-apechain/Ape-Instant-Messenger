@@ -689,43 +689,46 @@ export function ChatWindow({
           isDark ? "border-[#404040]" : "border-[#c0c0c0]"
         )}>
           <div className={cn(
-            "flex items-center gap-1 px-2 py-1 border-b",
+            "flex items-center gap-1 md:gap-1 gap-2 px-2 py-1 md:py-1 py-2 border-b flex-wrap",
             isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#e8e8e8]"
           )}>
             <RetroButton
               size="sm"
               variant={formatting.bold ? "primary" : "default"}
               onClick={() => toggleFormatting("bold")}
+              className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
               data-testid="button-format-bold"
             >
-              <Bold className="w-3 h-3" />
+              <Bold className="w-4 h-4 md:w-3 md:h-3" />
             </RetroButton>
             <RetroButton
               size="sm"
               variant={formatting.italic ? "primary" : "default"}
               onClick={() => toggleFormatting("italic")}
+              className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
               data-testid="button-format-italic"
             >
-              <Italic className="w-3 h-3" />
+              <Italic className="w-4 h-4 md:w-3 md:h-3" />
             </RetroButton>
             <RetroButton
               size="sm"
               variant={formatting.underline ? "primary" : "default"}
               onClick={() => toggleFormatting("underline")}
+              className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
               data-testid="button-format-underline"
             >
-              <Underline className="w-3 h-3" />
+              <Underline className="w-4 h-4 md:w-3 md:h-3" />
             </RetroButton>
-            <div className="w-px h-4 bg-border mx-1" />
+            <div className="w-px h-5 md:h-4 bg-border mx-1" />
             <input
               type="color"
               value={formatting.color}
               onChange={(e) => setFormatting((prev) => ({ ...prev, color: e.target.value }))}
-              className="w-6 h-6 border-none cursor-pointer"
+              className="w-8 h-8 md:w-6 md:h-6 border-none cursor-pointer"
               title="Text color"
               data-testid="input-text-color"
             />
-            <div className="w-px h-4 bg-border mx-1" />
+            <div className="w-px h-5 md:h-4 bg-border mx-1" />
             <div className="relative">
               <RetroButton
                 size="sm"
@@ -733,9 +736,10 @@ export function ChatWindow({
                   setShowEmojiPicker(!showEmojiPicker);
                   setShowGifPicker(false);
                 }}
+                className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
                 data-testid="button-emoji-picker"
               >
-                <Smile className="w-3 h-3" />
+                <Smile className="w-4 h-4 md:w-3 md:h-3" />
               </RetroButton>
               {showEmojiPicker && (
                 <div className="absolute bottom-full left-0 mb-1 z-50">
@@ -759,9 +763,10 @@ export function ChatWindow({
                   setShowGifPicker(!showGifPicker);
                   setShowEmojiPicker(false);
                 }}
+                className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
                 data-testid="button-gif-picker"
               >
-                <Image className="w-3 h-3" />
+                <Image className="w-4 h-4 md:w-3 md:h-3" />
               </RetroButton>
               {showGifPicker && (
                 <div className={cn(
@@ -827,13 +832,14 @@ export function ChatWindow({
               size="sm"
               onClick={() => imageInputRef.current?.click()}
               disabled={isUploadingImage}
+              className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
               data-testid="button-attach-image"
               title="Attach image"
             >
               {isUploadingImage ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
+                <Loader2 className="w-4 h-4 md:w-3 md:h-3 animate-spin" />
               ) : (
-                <Paperclip className="w-3 h-3" />
+                <Paperclip className="w-4 h-4 md:w-3 md:h-3" />
               )}
             </RetroButton>
             <input
@@ -872,15 +878,16 @@ export function ChatWindow({
             </div>
           )}
 
-          <div className="p-2 flex gap-2">
+          <div className="p-2 md:p-2 p-3 flex gap-2">
             <RetroTextarea
               ref={textareaRef}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Type your message..."
-              rows={3}
+              rows={2}
               className={cn(
+                "text-base md:text-sm",
                 formatting.bold && "font-bold",
                 formatting.italic && "italic",
                 formatting.underline && "underline"
@@ -893,10 +900,10 @@ export function ChatWindow({
                 variant="primary"
                 onClick={handleSend}
                 disabled={(!message.trim() && !attachedImage) || sendMessageMutation.isPending}
-                className="flex-1"
+                className="flex-1 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0"
                 data-testid="button-send-message"
               >
-                <Send className="w-4 h-4" />
+                <Send className="w-5 h-5 md:w-4 md:h-4" />
               </RetroButton>
             </div>
           </div>
