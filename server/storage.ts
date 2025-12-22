@@ -1,4 +1,4 @@
-import { eq, or, and, ilike, desc, sql } from "drizzle-orm";
+import { eq, or, and, ilike, desc, sql, inArray } from "drizzle-orm";
 import { db } from "./db";
 import {
   users,
@@ -295,7 +295,7 @@ export class DatabaseStorage implements IStorage {
     const messageIds = result.map((r) => r.message.id);
     const allTips =
       messageIds.length > 0
-        ? await db.select().from(tips).where(sql`${tips.messageId} = ANY(${messageIds})`)
+        ? await db.select().from(tips).where(inArray(tips.messageId, messageIds))
         : [];
 
     return result.map((r) => ({
