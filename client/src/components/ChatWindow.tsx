@@ -7,7 +7,7 @@ import { RetroTextarea } from "@/components/retro/RetroTextarea";
 import { StatusIndicator } from "@/components/retro/StatusIndicator";
 import { TypingIndicator } from "@/components/retro/TypingIndicator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { ThemeSettingsModal } from "@/components/ThemeSettingsModal";
+import { ThemeSettingsModal, THEME_STYLES } from "@/components/ThemeSettingsModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useWebSocket } from "@/hooks/use-websocket";
@@ -104,6 +104,8 @@ export function ChatWindow({
   });
 
   const bubbleColor = convPreferences?.customBubbleColor || userPreferences?.bubbleColor || "#1D3FE7";
+  const chatTheme = convPreferences?.customTheme || userPreferences?.theme || "default";
+  const themeStyle = THEME_STYLES[chatTheme] || THEME_STYLES.default;
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
@@ -658,10 +660,10 @@ export function ChatWindow({
           )}
         </div>
 
-        <div className={cn(
-          "flex-1 overflow-y-auto p-3 space-y-2 retro-scrollbar",
-          isDark ? "bg-[#1a1a1a]" : "bg-white"
-        )}>
+        <div 
+          className="flex-1 overflow-y-auto p-3 space-y-2 retro-scrollbar"
+          style={{ backgroundColor: themeStyle.bg }}
+        >
           {isLoading ? (
             <div className="flex items-center justify-center h-full">
               <TypingIndicator />
@@ -702,14 +704,14 @@ export function ChatWindow({
                   </Avatar>
                   <div className="flex flex-col">
                     <div
-                      className={cn(
-                        "max-w-[70%] min-w-[160px] px-3 py-2 rounded-sm relative",
-                        !isOwn && (isDark ? "bg-[#2a2a2a] text-white" : "bg-[#f0f0f0] text-black")
-                      )}
+                      className="max-w-[70%] min-w-[160px] px-3 py-2 rounded-sm relative"
                       style={isOwn ? { 
                         backgroundColor: bubbleColor,
                         color: isLightColor(bubbleColor) ? "#000000" : "#ffffff"
-                      } : undefined}
+                      } : {
+                        backgroundColor: themeStyle.msgBg,
+                        color: themeStyle.text
+                      }}
                     >
                       <div className="flex items-center gap-2 mb-0.5">
                         <span className="text-[10px] font-bold">

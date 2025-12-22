@@ -10,6 +10,14 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/AuthContext";
 import { Palette, Volume2, VolumeX } from "lucide-react";
 
+function isLightColor(hex: string): boolean {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.5;
+}
+
 interface ThemeSettingsModalProps {
   open: boolean;
   onClose: () => void;
@@ -53,6 +61,14 @@ const THEMES = [
   { name: "Matrix", value: "matrix" },
   { name: "Ocean", value: "ocean" },
 ];
+
+export const THEME_STYLES: Record<string, { bg: string; msgBg: string; text: string; border: string }> = {
+  default: { bg: "#f5f5f5", msgBg: "#e8e8e8", text: "#000000", border: "#c0c0c0" },
+  dark: { bg: "#1a1a1a", msgBg: "#2a2a2a", text: "#ffffff", border: "#404040" },
+  classic: { bg: "#c0c0c0", msgBg: "#d4d4d4", text: "#000080", border: "#808080" },
+  matrix: { bg: "#0d0d0d", msgBg: "#001a00", text: "#00ff00", border: "#003300" },
+  ocean: { bg: "#e6f3ff", msgBg: "#cce5ff", text: "#003366", border: "#99ccff" },
+};
 
 const NOTIFICATION_SOUNDS = [
   { name: "AIM Classic", value: "aim-classic" },
@@ -242,19 +258,39 @@ export function ThemeSettingsModal({ open, onClose, conversationId }: ThemeSetti
             </div>
           )}
 
-          <div className="p-3 rounded-lg border bg-muted/50">
-            <Label className="text-xs font-medium mb-2 block">Preview</Label>
+          <div 
+            className="p-3 rounded-lg border"
+            style={{ 
+              backgroundColor: THEME_STYLES[theme]?.bg || THEME_STYLES.default.bg,
+              borderColor: THEME_STYLES[theme]?.border || THEME_STYLES.default.border
+            }}
+          >
+            <Label 
+              className="text-xs font-medium mb-2 block"
+              style={{ color: THEME_STYLES[theme]?.text || THEME_STYLES.default.text }}
+            >
+              Preview
+            </Label>
             <div className="space-y-2">
               <div className="flex justify-end">
                 <div
-                  className="px-3 py-2 rounded-lg text-white text-sm max-w-[200px]"
-                  style={{ backgroundColor: bubbleColor }}
+                  className="px-3 py-2 rounded-lg text-sm max-w-[200px]"
+                  style={{ 
+                    backgroundColor: bubbleColor,
+                    color: isLightColor(bubbleColor) ? "#000000" : "#ffffff"
+                  }}
                 >
                   Hey, how's it going?
                 </div>
               </div>
               <div className="flex justify-start">
-                <div className="px-3 py-2 rounded-lg bg-secondary text-secondary-foreground text-sm max-w-[200px]">
+                <div 
+                  className="px-3 py-2 rounded-lg text-sm max-w-[200px]"
+                  style={{ 
+                    backgroundColor: THEME_STYLES[theme]?.msgBg || THEME_STYLES.default.msgBg,
+                    color: THEME_STYLES[theme]?.text || THEME_STYLES.default.text
+                  }}
+                >
                   Great, thanks for asking!
                 </div>
               </div>
