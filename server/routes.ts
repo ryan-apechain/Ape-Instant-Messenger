@@ -416,6 +416,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/conversations", authMiddleware, async (req, res) => {
     try {
+      console.log("[DEBUG] Creating conversation");
+      console.log("[DEBUG] User ID:", req.authSession!.userId);
+      console.log("[DEBUG] Body:", req.body);
+      
       const { participantIds, isGroup, name } = req.body;
 
       if (!participantIds || participantIds.length === 0) {
@@ -428,6 +432,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!isGroup && participantIds.length === 1) {
         const existing = await storage.findDirectConversation(userId, participantIds[0]);
         if (existing) {
+          console.log("[DEBUG] Found existing conversation:", existing.id);
           const withDetails = await storage.getConversationWithDetails(existing.id);
           return res.json(withDetails);
         }
@@ -437,6 +442,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         { createdBy: userId, isGroup: isGroup || false, name },
         participantIds
       );
+      console.log("[DEBUG] Created conversation:", conversation.id);
 
       const withDetails = await storage.getConversationWithDetails(conversation.id);
       return res.json(withDetails);
@@ -481,8 +487,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/conversations/:id/messages", authMiddleware, async (req, res) => {
     try {
+      console.log("[DEBUG] Creating message for conversation:", req.params.id);
+      console.log("[DEBUG] User ID:", req.authSession!.userId);
+      console.log("[DEBUG] Body:", req.body);
+      
       // Verify user is a member of the conversation
       const isMember = await isConversationMember(req.authSession!.userId, req.params.id);
+      console.log("[DEBUG] Is member:", isMember);
       if (!isMember) {
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
@@ -493,6 +504,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       const user = await storage.getUser(req.authSession!.userId);
+      console.log("[DEBUG] User found:", user?.username);
       if (!user) {
         return res.status(401).json({ error: "User not found" });
       }
@@ -503,6 +515,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         content,
         formatting,
       });
+      console.log("[DEBUG] Message created:", message.id);
 
       // Notify WebSocket clients
       const conv = await storage.getConversationWithDetails(req.params.id);
