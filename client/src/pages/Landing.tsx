@@ -202,9 +202,7 @@ export default function Landing() {
           isDark ? "bg-[#000000]" : "bg-[#E2F0FF]"
         )}>
           <div className="max-w-4xl mx-auto px-4">
-            <h3 className={cn("text-2xl md:text-3xl font-headline font-bold text-center mb-12 tracking-tight", isDark ? "text-white" : "text-[#000000]")}>
-              Everything You Loved, Plus Web3
-            </h3>
+            <h3 className={cn("text-2xl md:text-3xl font-headline font-bold text-center mb-12 tracking-tight", isDark ? "text-white" : "text-[#000000]")}>Everything You Love About Messaging, and More</h3>
             <div className="grid md:grid-cols-2 gap-6">
               {features.map((feature) => (
                 <RetroWindow
