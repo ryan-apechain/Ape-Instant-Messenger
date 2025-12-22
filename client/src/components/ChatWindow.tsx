@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -51,9 +51,12 @@ export function ChatWindow({
   const [gifSearch, setGifSearch] = useState("");
   const [gifs, setGifs] = useState<Array<{ id: string; url: string; preview: string }>>([]);
   const [isLoadingGifs, setIsLoadingGifs] = useState(false);
+  const [attachedImage, setAttachedImage] = useState<{ url: string; file: File } | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gifSearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
@@ -135,8 +138,15 @@ export function ChatWindow({
   }, [conversation?.id, messages.length, user?.id, user?.readReceiptsEnabled]);
 
   const handleSend = () => {
-    if (message.trim() && !sendMessageMutation.isPending) {
-      sendMessageMutation.mutate(message.trim());
+    const hasContent = message.trim() || attachedImage;
+    if (hasContent && !sendMessageMutation.isPending) {
+      // Include image URL in message content if attached
+      let content = message.trim();
+      if (attachedImage) {
+        content = content ? `${content} [img:${attachedImage.url}]` : `[img:${attachedImage.url}]`;
+      }
+      sendMessageMutation.mutate(content);
+      setAttachedImage(null);
     }
   };
 
@@ -167,7 +177,49 @@ export function ChatWindow({
       style.color = fmt.color;
     }
 
-    return <span className={className} style={style}>{content}</span>;
+    // Parse content for images [img:url], GIFs (giphy URLs), and regular text
+    const parts: JSX.Element[] = [];
+    const imgRegex = /\[img:(\/objects\/[^\]]+)\]/g;
+    const gifRegex = /(https:\/\/media\d?\.giphy\.com\/[^\s]+)/g;
+    
+    let lastIndex = 0;
+    let match;
+    
+    // First, handle [img:] tags
+    const processedContent = content.replace(imgRegex, (match, url) => `__IMG__${url}__ENDIMG__`);
+    
+    // Split by images and GIFs
+    const segments = processedContent.split(/(__IMG__[^_]+__ENDIMG__|https:\/\/media\d?\.giphy\.com\/[^\s]+)/g);
+    
+    segments.forEach((segment, i) => {
+      if (segment.startsWith("__IMG__")) {
+        const url = segment.replace("__IMG__", "").replace("__ENDIMG__", "");
+        parts.push(
+          <img 
+            key={i} 
+            src={url} 
+            alt="Attached image" 
+            className="max-w-full h-auto rounded mt-1 cursor-pointer"
+            style={{ maxHeight: "200px" }}
+            onClick={() => window.open(url, "_blank")}
+          />
+        );
+      } else if (segment.match(/^https:\/\/media\d?\.giphy\.com\//)) {
+        parts.push(
+          <img 
+            key={i} 
+            src={segment} 
+            alt="GIF" 
+            className="max-w-full h-auto rounded mt-1"
+            style={{ maxHeight: "150px" }}
+          />
+        );
+      } else if (segment.trim()) {
+        parts.push(<span key={i} className={className} style={style}>{segment}</span>);
+      }
+    });
+
+    return <>{parts}</>;
   };
 
   // GIF search function with debounce
@@ -219,6 +271,79 @@ export function ChatWindow({
     setGifSearch("");
     setGifs([]);
     textareaRef.current?.focus();
+  };
+
+  // Handle image file selection
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith("image/")) {
+      return;
+    }
+
+    // Validate file size (max 10MB)
+    if (file.size > 10 * 1024 * 1024) {
+      return;
+    }
+
+    setIsUploadingImage(true);
+    try {
+      // Step 1: Request presigned URL from backend
+      const sessionToken = localStorage.getItem("ape_im_session_token");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (sessionToken) {
+        headers["x-session-token"] = sessionToken;
+      }
+
+      const urlRes = await fetch("/api/uploads/request-url", {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({
+          name: file.name,
+          size: file.size,
+          contentType: file.type,
+        }),
+      });
+
+      if (!urlRes.ok) {
+        throw new Error("Failed to get upload URL");
+      }
+
+      const { uploadURL, objectPath } = await urlRes.json();
+
+      // Step 2: Upload file directly to the presigned URL
+      const uploadRes = await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: { "Content-Type": file.type },
+      });
+
+      if (!uploadRes.ok) {
+        throw new Error("Failed to upload image");
+      }
+
+      // Set the attached image with the object path
+      setAttachedImage({
+        url: objectPath,
+        file,
+      });
+    } catch (error) {
+      console.error("Image upload error:", error);
+    } finally {
+      setIsUploadingImage(false);
+      // Reset file input
+      if (imageInputRef.current) {
+        imageInputRef.current.value = "";
+      }
+    }
+  };
+
+  // Remove attached image
+  const removeAttachedImage = () => {
+    setAttachedImage(null);
   };
 
   // Load trending GIFs when GIF picker opens
@@ -499,7 +624,54 @@ export function ChatWindow({
                 </div>
               )}
             </div>
+            <RetroButton
+              size="sm"
+              onClick={() => imageInputRef.current?.click()}
+              disabled={isUploadingImage}
+              data-testid="button-attach-image"
+              title="Attach image"
+            >
+              {isUploadingImage ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Paperclip className="w-3 h-3" />
+              )}
+            </RetroButton>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageSelect}
+              className="hidden"
+              data-testid="input-image-file"
+            />
           </div>
+
+          {/* Image preview */}
+          {attachedImage && (
+            <div className={cn(
+              "px-2 py-1 border-b flex items-center gap-2",
+              isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#e8e8e8]"
+            )}>
+              <div className="relative">
+                <img 
+                  src={URL.createObjectURL(attachedImage.file)} 
+                  alt="Preview" 
+                  className="h-12 w-auto rounded border border-border"
+                />
+                <button
+                  onClick={removeAttachedImage}
+                  className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full w-4 h-4 flex items-center justify-center"
+                  data-testid="button-remove-image"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+              <span className="text-xs text-muted-foreground truncate max-w-[150px]">
+                {attachedImage.file.name}
+              </span>
+            </div>
+          )}
 
           <div className="p-2 flex gap-2">
             <RetroTextarea
@@ -521,7 +693,7 @@ export function ChatWindow({
               <RetroButton
                 variant="primary"
                 onClick={handleSend}
-                disabled={!message.trim() || sendMessageMutation.isPending}
+                disabled={(!message.trim() && !attachedImage) || sendMessageMutation.isPending}
                 className="flex-1"
                 data-testid="button-send-message"
               >
