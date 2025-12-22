@@ -104,9 +104,7 @@ export default function Landing() {
               <p className={cn(
                 "text-[10px]",
                 isDark ? "text-white/60" : "text-black/60"
-              )}>
-                Web3 Messaging for ApeChain
-              </p>
+              )}>Ape into Chats with Friends</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -124,7 +122,6 @@ export default function Landing() {
           </div>
         </div>
       </header>
-
       <main className="pt-20">
         <section className="max-w-4xl mx-auto px-4 py-16 text-center">
           <div className="mb-8 flex justify-center">
@@ -285,7 +282,6 @@ export default function Landing() {
           </div>
         </section>
       </main>
-
       <footer className={cn(
         "py-8 border-t-2",
         isDark
@@ -313,7 +309,6 @@ export default function Landing() {
           </div>
         </div>
       </footer>
-
       {/* Profile setup modal for new users */}
       <ProfileModal
         isOpen={showProfileSetup}
