@@ -1,4 +1,4 @@
-import { eq, or, and, ilike, desc, sql, inArray } from "drizzle-orm";
+import { eq, or, and, ilike, desc, sql, inArray, lt, ne, asc, count } from "drizzle-orm";
 import { db } from "./db";
 import {
   users,
@@ -9,6 +9,14 @@ import {
   messages,
   reactions,
   tips,
+  userPreferences,
+  conversationPreferences,
+  messageReadReceipts,
+  voiceMessages,
+  polls,
+  pollOptions,
+  pollVotes,
+  scheduledMessages,
   type User,
   type InsertUser,
   type Friend,
@@ -25,6 +33,20 @@ import {
   type InsertReaction,
   type Tip,
   type InsertTip,
+  type UserPreferences,
+  type InsertUserPreferences,
+  type ConversationPreferences,
+  type InsertConversationPreferences,
+  type MessageReadReceipt,
+  type VoiceMessage,
+  type InsertVoiceMessage,
+  type Poll,
+  type InsertPoll,
+  type PollOption,
+  type InsertPollOption,
+  type PollVote,
+  type ScheduledMessage,
+  type InsertScheduledMessage,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -60,6 +82,7 @@ export interface IStorage {
   getMessages(conversationId: string, limit?: number): Promise<(Message & { sender: User; tips?: Tip[] })[]>;
   createMessage(message: InsertMessage): Promise<Message>;
   markMessagesAsRead(conversationId: string, userId: string): Promise<number>;
+  deleteExpiredEphemeralMessages(): Promise<number>;
 
   // Tips
   getTips(userId: string): Promise<Tip[]>;
@@ -69,6 +92,40 @@ export interface IStorage {
   getReactions(messageId: string): Promise<(Reaction & { user: User })[]>;
   addReaction(reaction: InsertReaction): Promise<Reaction>;
   removeReaction(messageId: string, userId: string, emoji: string): Promise<void>;
+
+  // User Preferences
+  getUserPreferences(userId: string): Promise<UserPreferences | undefined>;
+  upsertUserPreferences(prefs: InsertUserPreferences): Promise<UserPreferences>;
+
+  // Conversation Preferences
+  getConversationPreferences(conversationId: string, userId: string): Promise<ConversationPreferences | undefined>;
+  upsertConversationPreferences(prefs: InsertConversationPreferences): Promise<ConversationPreferences>;
+
+  // Message Read Receipts
+  getMessageReadReceipts(messageId: string): Promise<(MessageReadReceipt & { user: User })[]>;
+  addMessageReadReceipt(messageId: string, userId: string): Promise<MessageReadReceipt>;
+
+  // Voice Messages
+  getVoiceMessage(messageId: string): Promise<VoiceMessage | undefined>;
+  createVoiceMessage(voiceMsg: InsertVoiceMessage): Promise<VoiceMessage>;
+  updateVoiceMessageTranscription(id: string, transcription: string): Promise<VoiceMessage | undefined>;
+
+  // Polls
+  getPoll(messageId: string): Promise<Poll | undefined>;
+  getPollWithDetails(messageId: string, userId?: string): Promise<any>;
+  createPoll(poll: InsertPoll, options: string[]): Promise<Poll>;
+  votePoll(optionId: string, userId: string): Promise<PollVote>;
+  removeVote(optionId: string, userId: string): Promise<void>;
+
+  // Scheduled Messages
+  getScheduledMessages(userId: string): Promise<ScheduledMessage[]>;
+  getPendingScheduledMessages(): Promise<ScheduledMessage[]>;
+  createScheduledMessage(msg: InsertScheduledMessage): Promise<ScheduledMessage>;
+  updateScheduledMessageStatus(id: string, status: string): Promise<ScheduledMessage | undefined>;
+  deleteScheduledMessage(id: string): Promise<void>;
+
+  // Suggested Buddies
+  getSuggestedBuddies(userId: string, limit?: number): Promise<User[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -432,6 +489,272 @@ export class DatabaseStorage implements IStorage {
           eq(reactions.emoji, emoji)
         )
       );
+  }
+
+  // Delete expired ephemeral messages
+  async deleteExpiredEphemeralMessages(): Promise<number> {
+    const result = await db
+      .delete(messages)
+      .where(
+        and(
+          eq(messages.isEphemeral, true),
+          lt(messages.ephemeralExpiresAt, new Date())
+        )
+      )
+      .returning();
+    return result.length;
+  }
+
+  // User Preferences
+  async getUserPreferences(userId: string): Promise<UserPreferences | undefined> {
+    const [prefs] = await db.select().from(userPreferences).where(eq(userPreferences.userId, userId));
+    return prefs;
+  }
+
+  async upsertUserPreferences(prefs: InsertUserPreferences): Promise<UserPreferences> {
+    const [result] = await db
+      .insert(userPreferences)
+      .values({ ...prefs, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: userPreferences.userId,
+        set: { ...prefs, updatedAt: new Date() },
+      })
+      .returning();
+    return result;
+  }
+
+  // Conversation Preferences
+  async getConversationPreferences(conversationId: string, userId: string): Promise<ConversationPreferences | undefined> {
+    const [prefs] = await db
+      .select()
+      .from(conversationPreferences)
+      .where(and(eq(conversationPreferences.conversationId, conversationId), eq(conversationPreferences.userId, userId)));
+    return prefs;
+  }
+
+  async upsertConversationPreferences(prefs: InsertConversationPreferences): Promise<ConversationPreferences> {
+    const [result] = await db
+      .insert(conversationPreferences)
+      .values(prefs)
+      .onConflictDoUpdate({
+        target: [conversationPreferences.conversationId, conversationPreferences.userId],
+        set: prefs,
+      })
+      .returning();
+    return result;
+  }
+
+  // Message Read Receipts
+  async getMessageReadReceipts(messageId: string): Promise<(MessageReadReceipt & { user: User })[]> {
+    const result = await db
+      .select({
+        receipt: messageReadReceipts,
+        user: users,
+      })
+      .from(messageReadReceipts)
+      .innerJoin(users, eq(messageReadReceipts.userId, users.id))
+      .where(eq(messageReadReceipts.messageId, messageId));
+
+    return result.map((r) => ({ ...r.receipt, user: r.user }));
+  }
+
+  async addMessageReadReceipt(messageId: string, userId: string): Promise<MessageReadReceipt> {
+    const [result] = await db
+      .insert(messageReadReceipts)
+      .values({ messageId, userId })
+      .onConflictDoNothing()
+      .returning();
+    
+    if (!result) {
+      const [existing] = await db
+        .select()
+        .from(messageReadReceipts)
+        .where(and(eq(messageReadReceipts.messageId, messageId), eq(messageReadReceipts.userId, userId)));
+      return existing;
+    }
+    return result;
+  }
+
+  // Voice Messages
+  async getVoiceMessage(messageId: string): Promise<VoiceMessage | undefined> {
+    const [vm] = await db.select().from(voiceMessages).where(eq(voiceMessages.messageId, messageId));
+    return vm;
+  }
+
+  async createVoiceMessage(voiceMsg: InsertVoiceMessage): Promise<VoiceMessage> {
+    const [created] = await db.insert(voiceMessages).values(voiceMsg).returning();
+    return created;
+  }
+
+  async updateVoiceMessageTranscription(id: string, transcription: string): Promise<VoiceMessage | undefined> {
+    const [updated] = await db
+      .update(voiceMessages)
+      .set({ transcription, transcriptionStatus: "completed" })
+      .where(eq(voiceMessages.id, id))
+      .returning();
+    return updated;
+  }
+
+  // Polls
+  async getPoll(messageId: string): Promise<Poll | undefined> {
+    const [poll] = await db.select().from(polls).where(eq(polls.messageId, messageId));
+    return poll;
+  }
+
+  async getPollWithDetails(messageId: string, userId?: string): Promise<any> {
+    const poll = await this.getPoll(messageId);
+    if (!poll) return undefined;
+
+    const options = await db.select().from(pollOptions).where(eq(pollOptions.pollId, poll.id)).orderBy(asc(pollOptions.sortOrder));
+    
+    const optionIds = options.map((o) => o.id);
+    const votes = optionIds.length > 0 
+      ? await db.select().from(pollVotes).where(inArray(pollVotes.optionId, optionIds))
+      : [];
+
+    const optionsWithVotes = options.map((opt) => {
+      const optVotes = votes.filter((v) => v.optionId === opt.id);
+      return {
+        ...opt,
+        votes: optVotes.length,
+        votedByMe: userId ? optVotes.some((v) => v.userId === userId) : false,
+      };
+    });
+
+    return {
+      ...poll,
+      options: optionsWithVotes,
+      totalVotes: votes.length,
+    };
+  }
+
+  async createPoll(poll: InsertPoll, optionLabels: string[]): Promise<Poll> {
+    const [created] = await db.insert(polls).values(poll).returning();
+    
+    await db.insert(pollOptions).values(
+      optionLabels.map((label, idx) => ({
+        pollId: created.id,
+        label,
+        sortOrder: idx,
+      }))
+    );
+
+    return created;
+  }
+
+  async votePoll(optionId: string, oderId: string): Promise<PollVote> {
+    const [vote] = await db
+      .insert(pollVotes)
+      .values({ optionId, userId: oderId })
+      .onConflictDoNothing()
+      .returning();
+    
+    if (!vote) {
+      const [existing] = await db
+        .select()
+        .from(pollVotes)
+        .where(and(eq(pollVotes.optionId, optionId), eq(pollVotes.userId, oderId)));
+      return existing;
+    }
+    return vote;
+  }
+
+  async removeVote(optionId: string, userId: string): Promise<void> {
+    await db
+      .delete(pollVotes)
+      .where(and(eq(pollVotes.optionId, optionId), eq(pollVotes.userId, userId)));
+  }
+
+  // Scheduled Messages
+  async getScheduledMessages(userId: string): Promise<ScheduledMessage[]> {
+    return db
+      .select()
+      .from(scheduledMessages)
+      .where(and(eq(scheduledMessages.senderId, userId), eq(scheduledMessages.status, "pending")))
+      .orderBy(asc(scheduledMessages.sendAt));
+  }
+
+  async getPendingScheduledMessages(): Promise<ScheduledMessage[]> {
+    return db
+      .select()
+      .from(scheduledMessages)
+      .where(
+        and(
+          eq(scheduledMessages.status, "pending"),
+          lt(scheduledMessages.sendAt, new Date())
+        )
+      );
+  }
+
+  async createScheduledMessage(msg: InsertScheduledMessage): Promise<ScheduledMessage> {
+    const [created] = await db.insert(scheduledMessages).values(msg).returning();
+    return created;
+  }
+
+  async updateScheduledMessageStatus(id: string, status: string): Promise<ScheduledMessage | undefined> {
+    const [updated] = await db
+      .update(scheduledMessages)
+      .set({ status })
+      .where(eq(scheduledMessages.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteScheduledMessage(id: string): Promise<void> {
+    await db.delete(scheduledMessages).where(eq(scheduledMessages.id, id));
+  }
+
+  // Suggested Buddies - based on mutual friends, active chatters, and overlap
+  async getSuggestedBuddies(userId: string, limit = 10): Promise<User[]> {
+    // Get user's existing friends
+    const existingFriends = await db
+      .select({ friendId: friends.friendId })
+      .from(friends)
+      .where(eq(friends.userId, userId));
+    
+    const existingFriendIds = existingFriends.map((f) => f.friendId);
+    existingFriendIds.push(userId); // Exclude self
+
+    // Find mutual friends (friends of friends)
+    const mutualFriendsSuggestions = await db.execute(sql`
+      SELECT DISTINCT u.*, COUNT(*) as mutual_count
+      FROM users u
+      JOIN friends f1 ON u.id = f1.user_id
+      JOIN friends f2 ON f1.friend_id = f2.friend_id
+      WHERE f2.user_id = ${userId}
+      AND f1.status = 'accepted'
+      AND f2.status = 'accepted'
+      AND u.id != ${userId}
+      AND u.id NOT IN (${sql.join(existingFriendIds, sql`, `)})
+      AND u.is_profile_complete = true
+      GROUP BY u.id
+      ORDER BY mutual_count DESC
+      LIMIT ${limit}
+    `);
+
+    if (mutualFriendsSuggestions.rows.length >= limit) {
+      return mutualFriendsSuggestions.rows as User[];
+    }
+
+    // If not enough mutual friends, get active users
+    const remaining = limit - mutualFriendsSuggestions.rows.length;
+    const activeUsers = await db
+      .select()
+      .from(users)
+      .where(
+        and(
+          eq(users.isProfileComplete, true),
+          ne(users.id, userId),
+          existingFriendIds.length > 0 ? sql`${users.id} NOT IN (${sql.join(existingFriendIds, sql`, `)})` : sql`true`
+        )
+      )
+      .orderBy(desc(users.createdAt))
+      .limit(remaining);
+
+    const existingIds = new Set((mutualFriendsSuggestions.rows as User[]).map((u) => u.id));
+    const uniqueActiveUsers = activeUsers.filter((u) => !existingIds.has(u.id));
+
+    return [...(mutualFriendsSuggestions.rows as User[]), ...uniqueActiveUsers];
   }
 }
 
