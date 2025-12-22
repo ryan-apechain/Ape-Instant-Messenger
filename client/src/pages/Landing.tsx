@@ -214,7 +214,7 @@ export default function Landing() {
                   showControls={false}
                   className="h-full"
                 >
-                  <div className="p-4 flex gap-4 bg-[#002787]">
+                  <div className="p-4 flex gap-4 bg-[#002787] h-full">
                     <div className={cn(
                       "w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-none",
                       "bg-gradient-to-br from-[#FF7CF5]/20 via-[#B15DFF]/20 to-[#00FFC2]/20"
