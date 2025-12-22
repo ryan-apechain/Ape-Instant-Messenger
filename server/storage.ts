@@ -140,6 +140,19 @@ export class DatabaseStorage implements IStorage {
     return friend;
   }
 
+  async getPendingFriendRequests(userId: string): Promise<(Friend & { requester: User })[]> {
+    const pendingRequests = await db
+      .select({
+        friend: friends,
+        requester: users,
+      })
+      .from(friends)
+      .innerJoin(users, eq(friends.userId, users.id))
+      .where(and(eq(friends.friendId, userId), eq(friends.status, "pending")));
+
+    return pendingRequests.map((r) => ({ ...r.friend, requester: r.requester }));
+  }
+
   async acceptFriend(userId: string, friendId: string): Promise<Friend | undefined> {
     const [friend] = await db
       .update(friends)

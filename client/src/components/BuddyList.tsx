@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, UserPlus, Search, Settings, LogOut } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, UserPlus, Search, Settings, LogOut, Check, X } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { RetroInput } from "@/components/retro/RetroInput";
@@ -10,7 +10,12 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
-import type { FriendWithUser, FriendCategory, User } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { FriendWithUser, FriendCategory, User, Friend } from "@shared/schema";
+
+interface PendingFriendRequest extends Friend {
+  requester: User;
+}
 
 interface BuddyListProps {
   onSelectUser: (user: User) => void;
@@ -36,12 +41,37 @@ export function BuddyList({
   const isDark = theme === "dark";
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
-    new Set(["online", "offline", "uncategorized"])
+    new Set(["online", "offline", "uncategorized", "pending"])
   );
 
   const { data: friendsData } = useQuery<{ friends: FriendWithUser[]; categories: FriendCategory[] }>({
     queryKey: ["/api/friends"],
     enabled: !!user,
+  });
+
+  const { data: pendingRequests = [] } = useQuery<PendingFriendRequest[]>({
+    queryKey: ["/api/friends/pending"],
+    enabled: !!user,
+    refetchInterval: 10000,
+  });
+
+  const acceptFriendMutation = useMutation({
+    mutationFn: async (requesterId: string) => {
+      return apiRequest("POST", `/api/friends/${requesterId}/accept`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/friends"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/friends/pending"] });
+    },
+  });
+
+  const rejectFriendMutation = useMutation({
+    mutationFn: async (requesterId: string) => {
+      return apiRequest("DELETE", `/api/friends/${requesterId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/friends/pending"] });
+    },
   });
 
   const friends = friendsData?.friends || [];
@@ -150,6 +180,84 @@ export function BuddyList({
     );
   };
 
+  const renderPendingRequestItem = (request: PendingFriendRequest) => {
+    const requester = request.requester;
+
+    return (
+      <div
+        key={request.id}
+        className={cn(
+          "w-full flex items-center gap-2 px-2 py-1",
+          "hover:bg-black/5 dark:hover:bg-white/5"
+        )}
+        data-testid={`pending-request-${requester.id}`}
+      >
+        <div className="relative flex-shrink-0">
+          <Avatar className="w-8 h-8 border border-border">
+            <AvatarImage src={requester.profilePicture || undefined} />
+            <AvatarFallback className="text-[10px] bg-muted">
+              {getInitials(requester.username)}
+            </AvatarFallback>
+          </Avatar>
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-medium truncate">{requester.username || "Unknown"}</div>
+          <div className="text-[10px] text-muted-foreground">wants to be your buddy</div>
+        </div>
+        <div className="flex items-center gap-1">
+          <RetroButton
+            size="sm"
+            onClick={() => acceptFriendMutation.mutate(requester.id)}
+            disabled={acceptFriendMutation.isPending}
+            className="p-1 min-h-0 h-6 w-6"
+            data-testid={`button-accept-${requester.id}`}
+          >
+            <Check className="w-3 h-3 text-green-500" />
+          </RetroButton>
+          <RetroButton
+            size="sm"
+            onClick={() => rejectFriendMutation.mutate(requester.id)}
+            disabled={rejectFriendMutation.isPending}
+            className="p-1 min-h-0 h-6 w-6"
+            data-testid={`button-reject-${requester.id}`}
+          >
+            <X className="w-3 h-3 text-red-500" />
+          </RetroButton>
+        </div>
+      </div>
+    );
+  };
+
+  const renderPendingRequests = () => {
+    if (pendingRequests.length === 0) return null;
+
+    const isExpanded = expandedCategories.has("pending");
+
+    return (
+      <div className="mb-1">
+        <button
+          onClick={() => toggleCategory("pending")}
+          className={cn(
+            "w-full flex items-center gap-1 px-2 py-1 text-left font-bold text-xs",
+            isDark ? "text-yellow-400" : "text-yellow-600"
+          )}
+          data-testid="category-toggle-pending"
+        >
+          {isExpanded ? (
+            <ChevronDown className="w-3 h-3" />
+          ) : (
+            <ChevronRight className="w-3 h-3" />
+          )}
+          <span>Friend Requests</span>
+          <span className="text-muted-foreground">({pendingRequests.length})</span>
+        </button>
+        {isExpanded && (
+          <div className="ml-2">{pendingRequests.map(renderPendingRequestItem)}</div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <RetroWindow
       title={`Buddy List - ${user?.username || "Guest"}`}
@@ -206,6 +314,7 @@ export function BuddyList({
           "flex-1 overflow-y-auto retro-scrollbar",
           isDark ? "bg-[#1a1a1a]" : "bg-white"
         )}>
+          {renderPendingRequests()}
           {renderCategory("Online", "online", onlineFriends)}
           {renderCategory("Offline", "offline", offlineFriends)}
         </div>

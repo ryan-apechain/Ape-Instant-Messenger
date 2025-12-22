@@ -359,6 +359,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  app.get("/api/friends/pending", authMiddleware, async (req, res) => {
+    try {
+      const pendingRequests = await storage.getPendingFriendRequests(req.authSession!.userId);
+      return res.json(pendingRequests);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/friends", authMiddleware, async (req, res) => {
     try {
       const { friendId } = req.body;
