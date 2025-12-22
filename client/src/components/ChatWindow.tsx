@@ -143,9 +143,17 @@ export function ChatWindow({
     }
     setIsLoadingGifs(true);
     try {
-      const res = await fetch(`/api/gifs/search?q=${encodeURIComponent(query)}`);
+      const sessionToken = localStorage.getItem("ape_im_session_token");
+      const headers: Record<string, string> = {};
+      if (sessionToken) {
+        headers["x-session-token"] = sessionToken;
+      }
+      const res = await fetch(`/api/gifs/search?q=${encodeURIComponent(query)}`, {
+        credentials: "include",
+        headers,
+      });
       const data = await res.json();
-      setGifs(data);
+      setGifs(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("GIF search error:", error);
       setGifs([]);
