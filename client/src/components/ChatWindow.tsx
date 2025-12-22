@@ -429,7 +429,16 @@ export function ChatWindow({
     };
   }, [reactionPickerMessageId, reactionPickerElement]);
 
-  if (!recipient) {
+  // For group chats, get all participants except current user
+  const isGroupChat = conversation?.isGroup;
+  const groupParticipants = isGroupChat 
+    ? conversation?.participants.filter(p => p.userId !== user?.id).map(p => p.user) || []
+    : [];
+  const groupChatTitle = isGroupChat 
+    ? (conversation?.name || groupParticipants.map(u => u.username).join(", "))
+    : null;
+
+  if (!recipient && !isGroupChat) {
     return (
       <div className={cn(
         "flex-1 flex items-center justify-center",
@@ -445,7 +454,7 @@ export function ChatWindow({
 
   return (
     <RetroWindow
-      title={`${recipient.username || "Unknown"} - Instant Message`}
+      title={isGroupChat ? `${groupChatTitle} - Group Chat` : `${recipient?.username || "Unknown"} - Instant Message`}
       onClose={onClose}
       className="flex-1 flex flex-col min-h-0"
     >
@@ -454,34 +463,62 @@ export function ChatWindow({
           "flex items-center gap-2 px-3 py-2 border-b",
           isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
         )}>
-          <div className="relative">
-            <Avatar className="w-10 h-10 border border-border">
-              <AvatarImage src={recipient.profilePicture || undefined} />
-              <AvatarFallback className="text-sm bg-muted">
-                {getInitials(recipient.username)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="absolute -bottom-0.5 -right-0.5">
-              <StatusIndicator status={recipient.status as any || "offline"} />
-            </div>
-          </div>
-          <div className="flex-1">
-            <div className="text-sm font-bold">{recipient.username}</div>
-            {recipient.awayMessage && recipient.status === "away" && (
-              <div className="text-[11px] text-muted-foreground italic font-comic">
-                {recipient.awayMessage}
+          {isGroupChat ? (
+            <>
+              <div className="flex -space-x-2">
+                {groupParticipants.slice(0, 3).map((p, i) => (
+                  <Avatar key={p.id} className="w-8 h-8 border-2 border-background">
+                    <AvatarImage src={p.profilePicture || undefined} />
+                    <AvatarFallback className="text-[8px] bg-muted">
+                      {getInitials(p.username)}
+                    </AvatarFallback>
+                  </Avatar>
+                ))}
+                {groupParticipants.length > 3 && (
+                  <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs border-2 border-background">
+                    +{groupParticipants.length - 3}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          <RetroButton
-            size="sm"
-            onClick={() => onOpenTipModal(recipient.id)}
-            title="Send crypto tip"
-            data-testid="button-open-tip"
-          >
-            <Coins className="w-3 h-3 text-aim-yellow" />
-            Tip
-          </RetroButton>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-bold truncate">{groupChatTitle}</div>
+                <div className="text-[11px] text-muted-foreground">
+                  {groupParticipants.length + 1} members
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="relative">
+                <Avatar className="w-10 h-10 border border-border">
+                  <AvatarImage src={recipient?.profilePicture || undefined} />
+                  <AvatarFallback className="text-sm bg-muted">
+                    {getInitials(recipient?.username)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="absolute -bottom-0.5 -right-0.5">
+                  <StatusIndicator status={recipient?.status as any || "offline"} />
+                </div>
+              </div>
+              <div className="flex-1">
+                <div className="text-sm font-bold">{recipient?.username}</div>
+                {recipient?.awayMessage && recipient?.status === "away" && (
+                  <div className="text-[11px] text-muted-foreground italic font-comic">
+                    {recipient.awayMessage}
+                  </div>
+                )}
+              </div>
+              <RetroButton
+                size="sm"
+                onClick={() => recipient && onOpenTipModal(recipient.id)}
+                title="Send crypto tip"
+                data-testid="button-open-tip"
+              >
+                <Coins className="w-3 h-3 text-aim-yellow" />
+                Tip
+              </RetroButton>
+            </>
+          )}
         </div>
 
         <div className={cn(

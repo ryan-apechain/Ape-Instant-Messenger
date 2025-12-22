@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, UserPlus, Search, Settings, LogOut, Check, X } from "lucide-react";
+import { ChevronDown, ChevronRight, UserPlus, Users, Search, Settings, LogOut, Check, X } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -21,6 +21,7 @@ interface BuddyListProps {
   onSelectUser: (user: User) => void;
   onOpenProfile: () => void;
   onOpenUserSearch: () => void;
+  onOpenGroupChat: () => void;
   selectedUserId?: string;
 }
 
@@ -34,6 +35,7 @@ export function BuddyList({
   onSelectUser,
   onOpenProfile,
   onOpenUserSearch,
+  onOpenGroupChat,
   selectedUserId,
 }: BuddyListProps) {
   const { user, logout } = useAuth();
@@ -292,6 +294,14 @@ export function BuddyList({
             >
               <UserPlus className="w-3 h-3" />
               Add Buddy
+            </RetroButton>
+            <RetroButton
+              size="sm"
+              onClick={onOpenGroupChat}
+              title="Start Group Chat"
+              data-testid="button-group-chat"
+            >
+              <Users className="w-3 h-3" />
             </RetroButton>
             <RetroButton
               size="sm"

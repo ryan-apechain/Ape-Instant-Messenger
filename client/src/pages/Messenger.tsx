@@ -6,6 +6,7 @@ import { ChatWindow } from "@/components/ChatWindow";
 import { ProfileModal } from "@/components/ProfileModal";
 import { UserSearchModal } from "@/components/UserSearchModal";
 import { TipModal } from "@/components/TipModal";
+import { GroupChatModal } from "@/components/GroupChatModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApeIcon } from "@/components/retro/AIMIcon";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -26,6 +27,7 @@ export default function Messenger() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showUserSearch, setShowUserSearch] = useState(false);
   const [showTipModal, setShowTipModal] = useState(false);
+  const [showGroupChatModal, setShowGroupChatModal] = useState(false);
   const [tipRecipientId, setTipRecipientId] = useState<string | null>(null);
   
   // Track if initial profile check has been done
@@ -93,6 +95,11 @@ export default function Messenger() {
     setSelectedConversation(null);
   };
 
+  const handleGroupCreated = (conversation: ConversationWithDetails) => {
+    setSelectedUser(null);
+    setSelectedConversation(conversation);
+  };
+
   if (isLoading) {
     return (
       <div className={cn(
@@ -157,6 +164,7 @@ export default function Messenger() {
             onSelectUser={handleSelectUser}
             onOpenProfile={() => setShowProfileModal(true)}
             onOpenUserSearch={() => setShowUserSearch(true)}
+            onOpenGroupChat={() => setShowGroupChatModal(true)}
             selectedUserId={selectedUser?.id}
           />
         </div>
@@ -174,7 +182,7 @@ export default function Messenger() {
       <ProfileModal
         isOpen={showProfileModal}
         onClose={() => setShowProfileModal(false)}
-        isInitialSetup={user && !user.isProfileComplete}
+        isInitialSetup={user ? !user.isProfileComplete : undefined}
       />
 
       <UserSearchModal
@@ -190,6 +198,12 @@ export default function Messenger() {
         }}
         recipient={tipRecipient}
         conversationId={selectedConversation?.id}
+      />
+
+      <GroupChatModal
+        isOpen={showGroupChatModal}
+        onClose={() => setShowGroupChatModal(false)}
+        onGroupCreated={handleGroupCreated}
       />
     </div>
   );
