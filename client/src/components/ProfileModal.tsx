@@ -270,26 +270,33 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                         <span className="text-xs ml-2">Loading NFTs...</span>
                       </div>
                     ) : nfts && nfts.length > 0 ? (
-                      <div className="grid grid-cols-4 gap-1 max-h-32 overflow-y-auto overscroll-contain">
-                        {nfts.map((nft) => (
-                          <button
-                            key={`${nft.contractAddress}-${nft.tokenId}`}
-                            onClick={() => handleNftSelect(nft)}
-                            className={cn(
-                              "aspect-square rounded-sm overflow-hidden border-2 transition-all",
-                              selectedNft?.tokenId === nft.tokenId && selectedNft?.contractAddress === nft.contractAddress
-                                ? "border-aim-blue ring-1 ring-aim-blue"
-                                : "border-transparent hover:border-muted-foreground/50"
-                            )}
-                            data-testid={`button-nft-${nft.tokenId}`}
-                          >
-                            <img
-                              src={nft.image}
-                              alt={nft.name}
-                              className="w-full h-full object-cover"
-                            />
-                          </button>
-                        ))}
+                      <div 
+                        className="max-h-36 overflow-y-scroll border border-border rounded-sm p-1"
+                        style={{ WebkitOverflowScrolling: 'touch' }}
+                        onTouchStart={(e) => e.stopPropagation()}
+                        onTouchMove={(e) => e.stopPropagation()}
+                      >
+                        <div className="grid grid-cols-4 gap-1">
+                          {nfts.map((nft) => (
+                            <button
+                              key={`${nft.contractAddress}-${nft.tokenId}`}
+                              onClick={() => handleNftSelect(nft)}
+                              className={cn(
+                                "aspect-square rounded-sm overflow-hidden border-2 transition-all",
+                                selectedNft?.tokenId === nft.tokenId && selectedNft?.contractAddress === nft.contractAddress
+                                  ? "border-aim-blue ring-1 ring-aim-blue"
+                                  : "border-transparent hover:border-muted-foreground/50"
+                              )}
+                              data-testid={`button-nft-${nft.tokenId}`}
+                            >
+                              <img
+                                src={nft.image}
+                                alt={nft.name}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     ) : (
                       <div className="text-center py-3">
