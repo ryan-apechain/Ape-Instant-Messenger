@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2 } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -98,6 +98,41 @@ export function ChatWindow({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  // Mark messages as read when viewing the conversation
+  useEffect(() => {
+    const markAsRead = async () => {
+      if (!conversation?.id || !user?.readReceiptsEnabled) return;
+      
+      // Check if there are unread messages from others
+      const hasUnreadFromOthers = messages.some(
+        (msg) => msg.senderId !== user?.id && !msg.readAt
+      );
+      
+      if (hasUnreadFromOthers) {
+        try {
+          const sessionToken = localStorage.getItem("ape_im_session_token");
+          const headers: Record<string, string> = { "Content-Type": "application/json" };
+          if (sessionToken) {
+            headers["x-session-token"] = sessionToken;
+          }
+          await fetch(`/api/conversations/${conversation.id}/read`, {
+            method: "POST",
+            headers,
+            credentials: "include",
+          });
+          // Refresh messages to get updated readAt
+          queryClient.invalidateQueries({ 
+            queryKey: ["/api/conversations", conversation.id, "messages"] 
+          });
+        } catch (error) {
+          console.error("Error marking messages as read:", error);
+        }
+      }
+    };
+    
+    markAsRead();
+  }, [conversation?.id, messages.length, user?.id, user?.readReceiptsEnabled]);
 
   const handleSend = () => {
     if (message.trim() && !sendMessageMutation.isPending) {
@@ -299,6 +334,22 @@ export function ChatWindow({
                       <div className="mt-1 flex items-center gap-1 text-[10px] text-aim-yellow">
                         <Coins className="w-3 h-3" />
                         <span>Tip attached</span>
+                      </div>
+                    )}
+                    {/* Read receipt indicator for own messages */}
+                    {isOwn && (
+                      <div 
+                        className="flex justify-end mt-0.5"
+                        title={msg.readAt ? "Read" : "Delivered"}
+                      >
+                        <CheckCheck 
+                          className={cn(
+                            "w-3 h-3",
+                            msg.readAt 
+                              ? "text-aim-blue" 
+                              : "text-muted-foreground"
+                          )} 
+                        />
                       </div>
                     )}
                   </div>
