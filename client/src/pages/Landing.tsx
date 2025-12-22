@@ -141,11 +141,11 @@ export default function Landing() {
             "text-white drop-shadow-lg"
           )}>Messaging, Reimagined. Bring Chat Back to the Future</h2>
           <div className={cn(
-            "text-lg mb-8 max-w-2xl mx-auto text-left",
+            "text-lg mb-8 max-w-2xl mx-auto text-center",
             "text-white/80"
           )}>
             <p className="mb-4">Remember the golden era of instant messaging?</p>
-            <ul className="list-disc list-inside space-y-1 mb-4">
+            <ul className="space-y-1 mb-4">
               <li>Just you & your friends - no algos, no ads, no noise.</li>
               <li>Real connection, real conversations.</li>
               <li>Private & secure.</li>
