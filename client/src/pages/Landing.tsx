@@ -215,8 +215,8 @@ export default function Landing() {
                       <feature.icon className="w-6 h-6 text-[#B15DFF]" />
                     </div>
                     <div>
-                      <h4 className="font-bold text-sm mb-1">{feature.title}</h4>
-                      <p className="text-xs text-muted-foreground">
+                      <h4 className="font-bold text-sm mb-1 text-white">{feature.title}</h4>
+                      <p className="text-xs text-white/80">
                         {feature.description}
                       </p>
                     </div>
