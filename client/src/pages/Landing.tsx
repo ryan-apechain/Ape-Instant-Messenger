@@ -140,14 +140,18 @@ export default function Landing() {
             "text-3xl md:text-5xl font-headline font-black mb-4 tracking-tight",
             "text-white drop-shadow-lg"
           )}>Messaging, Reimagined. Bring Chat Back to the Future</h2>
-          <p className={cn(
-            "text-lg mb-8 max-w-2xl mx-auto",
+          <div className={cn(
+            "text-lg mb-8 max-w-2xl mx-auto text-left",
             "text-white/80"
           )}>
-            Remember the golden era of instant messaging? Just you and your friends - no algos, no ads, no noise.
-            <br /><br />
-            We brought that nostalgic feeling back, supercharged from the future.
-          </p>
+            <p className="mb-4">Remember the golden era of instant messaging?</p>
+            <ul className="list-disc list-inside space-y-1 mb-4">
+              <li>Just you & your friends - no algos, no ads, no noise.</li>
+              <li>Real connection, real conversations.</li>
+              <li>Private & secure.</li>
+            </ul>
+            <p>We've brought instant messaging back to the future!</p>
+          </div>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
             <WalletConnectButton testIdSuffix="hero" size="lg" />
