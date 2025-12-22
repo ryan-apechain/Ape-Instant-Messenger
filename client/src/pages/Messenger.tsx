@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { BuddyList } from "@/components/BuddyList";
@@ -27,6 +27,9 @@ export default function Messenger() {
   const [showUserSearch, setShowUserSearch] = useState(false);
   const [showTipModal, setShowTipModal] = useState(false);
   const [tipRecipientId, setTipRecipientId] = useState<string | null>(null);
+  
+  // Track if initial profile check has been done
+  const initialCheckDone = useRef(false);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -34,9 +37,19 @@ export default function Messenger() {
     }
   }, [isAuthenticated, isLoading, navigate]);
 
+  // Only show profile modal if profile is incomplete AND this isn't the first mount
+  // (Landing page handles initial profile setup)
   useEffect(() => {
-    if (user && !user.isProfileComplete) {
-      setShowProfileModal(true);
+    if (user) {
+      // Skip the first check - Landing page handles initial setup
+      if (!initialCheckDone.current) {
+        initialCheckDone.current = true;
+        return;
+      }
+      // Only show if profile becomes incomplete after initial load
+      if (!user.isProfileComplete) {
+        setShowProfileModal(true);
+      }
     }
   }, [user]);
 
