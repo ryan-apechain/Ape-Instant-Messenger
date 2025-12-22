@@ -185,12 +185,12 @@ export default function Landing() {
                   </div>
                 </div>
                 <div className="flex gap-2 justify-end">
-                  <div className="px-3 py-2 rounded-sm max-w-[80%] bg-[#1D3FE7]/40">
+                  <div className="px-3 py-2 rounded-sm max-w-[80%] bg-[#000000]">
                     <div className="text-[10px] font-bold mb-0.5">You</div>
                     <div className="text-xs">that's fire! sending you a tip</div>
                     <div className="flex items-center gap-1 mt-1 text-[10px] bg-gradient-to-r from-[#FF7CF5] via-[#B15DFF] via-[#00D4FF] to-[#00FFC2] bg-clip-text text-transparent">
                       <Coins className="w-3 h-3 text-[#B15DFF]" />
-                      <span>0.1 APE sent</span>
+                      <span>10 APE sent</span>
                     </div>
                   </div>
                 </div>
