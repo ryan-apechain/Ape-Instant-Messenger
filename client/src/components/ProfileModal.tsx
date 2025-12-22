@@ -26,6 +26,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -270,13 +271,8 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                         <span className="text-xs ml-2">Loading NFTs...</span>
                       </div>
                     ) : nfts && nfts.length > 0 ? (
-                      <div 
-                        className="max-h-36 overflow-y-scroll border border-border rounded-sm p-1"
-                        style={{ WebkitOverflowScrolling: 'touch' }}
-                        onTouchStart={(e) => e.stopPropagation()}
-                        onTouchMove={(e) => e.stopPropagation()}
-                      >
-                        <div className="grid grid-cols-4 gap-1">
+                      <ScrollArea className="h-32">
+                        <div className="grid grid-cols-4 gap-1 pr-2">
                           {nfts.map((nft) => (
                             <button
                               key={`${nft.contractAddress}-${nft.tokenId}`}
@@ -297,7 +293,7 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                             </button>
                           ))}
                         </div>
-                      </div>
+                      </ScrollArea>
                     ) : (
                       <div className="text-center py-3">
                         <p className="text-xs text-muted-foreground">
