@@ -55,6 +55,7 @@ export interface IStorage {
   // Messages
   getMessages(conversationId: string, limit?: number): Promise<(Message & { sender: User; tips?: Tip[] })[]>;
   createMessage(message: InsertMessage): Promise<Message>;
+  markMessagesAsRead(conversationId: string, userId: string): Promise<number>;
 
   // Tips
   getTips(userId: string): Promise<Tip[]>;
@@ -315,6 +316,23 @@ export class DatabaseStorage implements IStorage {
       .where(eq(conversations.id, message.conversationId));
 
     return msg;
+  }
+
+  async markMessagesAsRead(conversationId: string, userId: string): Promise<number> {
+    // Mark all messages in the conversation as read (except ones sent by this user)
+    const result = await db
+      .update(messages)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          sql`${messages.senderId} != ${userId}`,
+          sql`${messages.readAt} IS NULL`
+        )
+      )
+      .returning();
+
+    return result.length;
   }
 
   // Tips

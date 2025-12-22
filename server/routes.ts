@@ -580,6 +580,56 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Mark messages in a conversation as read
+  app.post("/api/conversations/:id/read", authMiddleware, async (req, res) => {
+    try {
+      const userId = req.authSession!.userId;
+      
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      // Check if user has read receipts enabled
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      // Only mark as read if user has read receipts enabled
+      if (!user.readReceiptsEnabled) {
+        return res.json({ markedRead: 0, readReceiptsEnabled: false });
+      }
+
+      const count = await storage.markMessagesAsRead(req.params.id, userId);
+      
+      // Notify other participants via WebSocket that messages were read
+      const conv = await storage.getConversationWithDetails(req.params.id);
+      if (conv && count > 0) {
+        conv.participants.forEach((p: any) => {
+          if (p.userId !== userId) {
+            const client = clients.get(p.userId);
+            if (client && client.ws.readyState === WebSocket.OPEN) {
+              client.ws.send(JSON.stringify({
+                type: "read_receipt",
+                data: { 
+                  conversationId: req.params.id, 
+                  readBy: userId,
+                  readAt: new Date().toISOString()
+                },
+              }));
+            }
+          }
+        });
+      }
+
+      return res.json({ markedRead: count, readReceiptsEnabled: true });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   // Tips routes
   app.get("/api/tips", authMiddleware, async (req, res) => {
     try {
