@@ -89,7 +89,7 @@ export default function Landing() {
         "fixed top-0 left-0 right-0 z-50 border-b-2",
         isDark
           ? "bg-[#000000]/95 backdrop-blur border-[#142B99]"
-          : "bg-[#E8EDFF]/95 backdrop-blur border-[#1D3FE7]"
+          : "bg-[#E2F0FF]/95 backdrop-blur border-[#1D3FE7]"
       )}>
         <div className="max-w-6xl mx-auto px-4 py-2 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
@@ -127,7 +127,7 @@ export default function Landing() {
           <div className="mb-8 flex justify-center">
             <div className={cn(
               "relative p-6 rounded-none",
-              isDark ? "bg-[#000000]" : "bg-white/20"
+              isDark ? "bg-[#000000]" : "bg-[#E2F0FF]"
             )}>
               <ApeIcon size="xl" className="mx-auto" />
               <div className="absolute -bottom-2 -right-2">
@@ -154,7 +154,7 @@ export default function Landing() {
             <RetroButton
               variant="default"
               size="lg"
-              className="bg-[#000000] hover:bg-[#000000]/90 border-[#333333]"
+              className={isDark ? "bg-[#000000] hover:bg-[#000000]/90 border-[#333333]" : "bg-[#E2F0FF] hover:bg-[#E2F0FF]/90 border-[#1D3FE7] text-black"}
               onClick={() => {
                 const featuresSection = document.getElementById("features");
                 featuresSection?.scrollIntoView({ behavior: "smooth" });
@@ -180,7 +180,7 @@ export default function Landing() {
                   </div>
                 </div>
                 <div className="flex gap-2 justify-end">
-                  <div className="px-3 py-2 rounded-sm max-w-[80%] bg-[#000000]">
+                  <div className={cn("px-3 py-2 rounded-sm max-w-[80%]", isDark ? "bg-[#000000]" : "bg-[#E2F0FF] text-black")}>
                     <div className="text-[10px] font-bold mb-0.5">You</div>
                     <div className="text-xs">that's fire! sending you a tip</div>
                     <div className="flex items-center gap-1 mt-1 text-[10px] bg-gradient-to-r from-[#FF7CF5] via-[#B15DFF] via-[#00D4FF] to-[#00FFC2] bg-clip-text text-transparent">
@@ -196,7 +196,7 @@ export default function Landing() {
 
         <section id="features" className={cn(
           "py-16",
-          isDark ? "bg-[#000000]" : "bg-white/10"
+          isDark ? "bg-[#000000]" : "bg-[#E2F0FF]"
         )}>
           <div className="max-w-4xl mx-auto px-4">
             <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
@@ -211,7 +211,7 @@ export default function Landing() {
                   className="h-full"
                 >
                   <div className="p-4 flex gap-4 bg-[#0054FA] h-full">
-                    <div className="w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-none bg-[#000000]">
+                    <div className={cn("w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-none", isDark ? "bg-[#000000]" : "bg-[#E2F0FF]")}>
                       <feature.icon className="w-6 h-6 text-[#B15DFF]" />
                     </div>
                     <div>
@@ -238,7 +238,7 @@ export default function Landing() {
                   key={i}
                   className="flex gap-3 p-4 rounded-none bg-[#0054FA]"
                 >
-                  <div className="w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0 bg-[#000000]">
+                  <div className={cn("w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0", isDark ? "bg-[#000000]" : "bg-[#E2F0FF]")}>
                     <span className="text-sm font-bold">
                       {t.username.slice(0, 2).toUpperCase()}
                     </span>
@@ -258,7 +258,7 @@ export default function Landing() {
 
         <section className={cn(
           "py-16",
-          isDark ? "bg-[#000000]" : "bg-white/10"
+          isDark ? "bg-[#000000]" : "bg-[#E2F0FF]"
         )}>
           <div className="max-w-4xl mx-auto px-4 text-center">
             <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
@@ -284,7 +284,7 @@ export default function Landing() {
         "py-8 border-t-2",
         isDark
           ? "bg-[#0a0a0a] border-[#404040]"
-          : "bg-[#808080] border-[#606060]"
+          : "bg-[#E2F0FF] border-[#1D3FE7]"
       )}>
         <div className="max-w-4xl mx-auto px-4 text-center">
           <div className="flex items-center justify-center gap-2 mb-4">
