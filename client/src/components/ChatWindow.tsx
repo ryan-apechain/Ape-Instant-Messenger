@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -7,6 +7,7 @@ import { RetroTextarea } from "@/components/retro/RetroTextarea";
 import { StatusIndicator } from "@/components/retro/StatusIndicator";
 import { TypingIndicator } from "@/components/retro/TypingIndicator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ThemeSettingsModal } from "@/components/ThemeSettingsModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -15,6 +16,23 @@ import type { User, MessageWithSender, ConversationWithDetails } from "@shared/s
 import { format } from "date-fns";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
+
+interface UserPreferencesData {
+  userId: string;
+  theme?: string;
+  bubbleColor?: string;
+  soundEnabled?: boolean;
+  notificationSound?: string;
+}
+
+interface ConversationPreferencesData {
+  conversationId: string;
+  userId: string;
+  customTheme?: string | null;
+  customBubbleColor?: string | null;
+  notificationSound?: string | null;
+  muted?: boolean;
+}
 
 interface ChatWindowProps {
   recipient: User | null;
@@ -54,11 +72,34 @@ export function ChatWindow({
   const [attachedImage, setAttachedImage] = useState<{ url: string; file: File } | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [reactionPickerMessageId, setReactionPickerMessageId] = useState<string | null>(null);
+  const [showThemeSettings, setShowThemeSettings] = useState(false);
+  const [ephemeralMode, setEphemeralMode] = useState(false);
+  const [ephemeralDuration, setEphemeralDuration] = useState(30000); // Default 30 seconds
+
+  const EPHEMERAL_DURATIONS = [
+    { label: "30s", value: 30000 },
+    { label: "1m", value: 60000 },
+    { label: "5m", value: 300000 },
+    { label: "15m", value: 900000 },
+    { label: "1h", value: 3600000 },
+  ];
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gifSearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [reactionPickerElement, setReactionPickerElement] = useState<HTMLDivElement | null>(null);
+
+  const { data: userPreferences } = useQuery<UserPreferencesData>({
+    queryKey: ["/api/preferences"],
+    enabled: !!user,
+  });
+
+  const { data: convPreferences } = useQuery<ConversationPreferencesData>({
+    queryKey: ["/api/conversations", conversation?.id, "preferences"],
+    enabled: !!conversation?.id,
+  });
+
+  const bubbleColor = convPreferences?.customBubbleColor || userPreferences?.bubbleColor || "#1D3FE7";
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
@@ -70,7 +111,8 @@ export function ChatWindow({
   console.log("[ChatWindow] conversation:", conversation?.id, "recipient:", recipient?.id, "messages count:", messages.length);
 
   const sendMessageMutation = useMutation({
-    mutationFn: async (content: string) => {
+    mutationFn: async (params: { content: string; isEphemeral?: boolean; ephemeralDurationMs?: number }) => {
+      const { content, isEphemeral, ephemeralDurationMs } = params;
       if (!conversation?.id) {
         const createRes = await apiRequest("POST", "/api/conversations", {
           participantIds: [recipient?.id],
@@ -80,12 +122,16 @@ export function ChatWindow({
         const msgRes = await apiRequest("POST", `/api/conversations/${newConv.id}/messages`, {
           content,
           formatting,
+          isEphemeral,
+          ephemeralDurationMs,
         });
         return { message: await msgRes.json(), conversationId: newConv.id, isNew: true };
       }
       const res = await apiRequest("POST", `/api/conversations/${conversation.id}/messages`, {
         content,
         formatting,
+        isEphemeral,
+        ephemeralDurationMs,
       });
       return { message: await res.json(), conversationId: conversation.id, isNew: false };
     },
@@ -148,7 +194,11 @@ export function ChatWindow({
       if (attachedImage) {
         content = content ? `${content} [img:${attachedImage.url}]` : `[img:${attachedImage.url}]`;
       }
-      sendMessageMutation.mutate(content);
+      sendMessageMutation.mutate({
+        content,
+        isEphemeral: ephemeralMode,
+        ephemeralDurationMs: ephemeralMode ? ephemeralDuration : undefined,
+      });
       // Note: attachedImage is cleared in onSuccess handler
     }
   };
@@ -167,6 +217,15 @@ export function ChatWindow({
   const getInitials = (username?: string | null) => {
     if (!username) return "?";
     return username.slice(0, 2).toUpperCase();
+  };
+
+  const isLightColor = (color: string) => {
+    const hex = color.replace("#", "");
+    const r = parseInt(hex.substr(0, 2), 16);
+    const g = parseInt(hex.substr(2, 2), 16);
+    const b = parseInt(hex.substr(4, 2), 16);
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance > 0.5;
   };
 
   const formatMessageContent = (content: string, fmt?: any) => {
@@ -490,6 +549,14 @@ export function ChatWindow({
                   {groupParticipants.length + 1} members
                 </div>
               </div>
+              <RetroButton
+                size="sm"
+                onClick={() => setShowThemeSettings(true)}
+                title="Chat theme settings"
+                data-testid="button-group-chat-settings"
+              >
+                <Settings className="w-3 h-3" />
+              </RetroButton>
             </>
           ) : (
             <>
@@ -523,6 +590,14 @@ export function ChatWindow({
               >
                 <Coins className="w-3 h-3 text-aim-yellow" />
                 Tip
+              </RetroButton>
+              <RetroButton
+                size="sm"
+                onClick={() => setShowThemeSettings(true)}
+                title="Chat theme settings"
+                data-testid="button-chat-settings"
+              >
+                <Settings className="w-3 h-3" />
               </RetroButton>
             </>
           )}
@@ -574,14 +649,12 @@ export function ChatWindow({
                     <div
                       className={cn(
                         "max-w-[70%] min-w-[160px] px-3 py-2 rounded-sm relative",
-                        isOwn
-                          ? isDark
-                            ? "bg-aim-blue/30 text-white"
-                            : "bg-aim-lightBlue text-black"
-                          : isDark
-                          ? "bg-[#2a2a2a] text-white"
-                          : "bg-[#f0f0f0] text-black"
+                        !isOwn && (isDark ? "bg-[#2a2a2a] text-white" : "bg-[#f0f0f0] text-black")
                       )}
+                      style={isOwn ? { 
+                        backgroundColor: bubbleColor,
+                        color: isLightColor(bubbleColor) ? "#000000" : "#ffffff"
+                      } : undefined}
                     >
                       <div className="flex items-center gap-2 mb-0.5">
                         <span className="text-[10px] font-bold">
@@ -590,6 +663,14 @@ export function ChatWindow({
                         <span className="text-[9px] text-muted-foreground">
                           {format(new Date(msg.createdAt), "h:mm a")}
                         </span>
+                        {msg.isEphemeral && (
+                          <span 
+                            className="flex items-center gap-0.5 text-[9px] text-amber-500" 
+                            title={msg.ephemeralExpiresAt ? `Expires at ${format(new Date(msg.ephemeralExpiresAt), "h:mm:ss a")}` : "Ephemeral message"}
+                          >
+                            <Timer className="w-2.5 h-2.5" />
+                          </span>
+                        )}
                       </div>
                       {formatMessageContent(msg.content, msg.formatting)}
                       {msg.tips && msg.tips.length > 0 && (
@@ -750,6 +831,37 @@ export function ChatWindow({
               title="Text color"
               data-testid="input-text-color"
             />
+            <div className="w-px h-5 md:h-4 bg-border mx-1" />
+            <div className="relative flex items-center gap-0.5">
+              <RetroButton
+                size="sm"
+                variant={ephemeralMode ? "primary" : "default"}
+                onClick={() => setEphemeralMode(!ephemeralMode)}
+                className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
+                title={ephemeralMode ? "Ephemeral mode ON - messages will auto-delete" : "Enable ephemeral messages"}
+                data-testid="button-ephemeral-toggle"
+              >
+                <Timer className="w-4 h-4 md:w-3 md:h-3" />
+              </RetroButton>
+              {ephemeralMode && (
+                <select
+                  value={ephemeralDuration}
+                  onChange={(e) => setEphemeralDuration(Number(e.target.value))}
+                  className={cn(
+                    "text-[10px] px-1 py-0.5 rounded border cursor-pointer",
+                    isDark 
+                      ? "bg-[#2a2a2a] border-[#404040] text-foreground" 
+                      : "bg-white border-[#c0c0c0] text-foreground"
+                  )}
+                  title="Message expiry time"
+                  data-testid="select-ephemeral-duration"
+                >
+                  {EPHEMERAL_DURATIONS.map((d) => (
+                    <option key={d.value} value={d.value}>{d.label}</option>
+                  ))}
+                </select>
+              )}
+            </div>
             <div className="w-px h-5 md:h-4 bg-border mx-1" />
             <div className="relative">
               <RetroButton
@@ -931,6 +1043,12 @@ export function ChatWindow({
           </div>
         </div>
       </div>
+
+      <ThemeSettingsModal
+        open={showThemeSettings}
+        onClose={() => setShowThemeSettings(false)}
+        conversationId={conversation?.id}
+      />
     </RetroWindow>
   );
 }

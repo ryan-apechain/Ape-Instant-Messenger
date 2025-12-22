@@ -90,6 +90,7 @@ export const userPreferences = pgTable("user_preferences", {
   chatBubbleColor: varchar("chat_bubble_color", { length: 20 }).default("#1D3FE7"),
   chatTheme: varchar("chat_theme", { length: 20 }).default("default"),
   notificationSound: varchar("notification_sound", { length: 50 }).default("default"),
+  soundEnabled: boolean("sound_enabled").default(true).notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -101,6 +102,7 @@ export const conversationPreferences = pgTable("conversation_preferences", {
   notificationSound: varchar("notification_sound", { length: 50 }),
   chatBubbleColor: varchar("chat_bubble_color", { length: 20 }),
   chatTheme: varchar("chat_theme", { length: 20 }),
+  muted: boolean("muted").default(false).notNull(),
 }, (table) => ({
   uniqueConvUser: unique().on(table.conversationId, table.userId),
 }));

@@ -575,7 +575,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
 
-      const { content, formatting } = req.body;
+      const { content, formatting, isEphemeral, ephemeralDurationMs } = req.body;
       if (!content) {
         return res.status(400).json({ error: "Content required" });
       }
@@ -586,11 +586,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(401).json({ error: "User not found" });
       }
 
+      const ephemeralExpiresAt = isEphemeral && ephemeralDurationMs 
+        ? new Date(Date.now() + ephemeralDurationMs)
+        : null;
+
       const message = await storage.createMessage({
         conversationId: req.params.id,
         senderId: user.id,
         content,
         formatting,
+        isEphemeral: !!isEphemeral,
+        ephemeralExpiresAt,
       });
       console.log("[DEBUG] Message created:", message.id);
 
@@ -820,6 +826,117 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       return res.status(500).json({ error: error.message });
     }
   });
+
+  // User Preferences routes
+  app.get("/api/preferences", authMiddleware, async (req, res) => {
+    try {
+      const prefs = await storage.getUserPreferences(req.authSession!.userId);
+      return res.json(prefs || {
+        userId: req.authSession!.userId,
+        theme: "default",
+        bubbleColor: "#1D3FE7",
+        soundEnabled: true,
+        notificationSound: "aim-classic",
+      });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.patch("/api/preferences", authMiddleware, async (req, res) => {
+    try {
+      const { theme, bubbleColor, soundEnabled, notificationSound } = req.body;
+      const prefs = await storage.upsertUserPreferences({
+        userId: req.authSession!.userId,
+        chatTheme: theme,
+        chatBubbleColor: bubbleColor,
+        soundEnabled,
+        notificationSound,
+      });
+      return res.json({
+        ...prefs,
+        theme: prefs.chatTheme,
+        bubbleColor: prefs.chatBubbleColor,
+      });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Conversation Preferences routes
+  app.get("/api/conversations/:id/preferences", authMiddleware, async (req, res) => {
+    try {
+      const isMember = await isConversationMember(req.authSession!.userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+      const prefs = await storage.getConversationPreferences(req.params.id, req.authSession!.userId);
+      return res.json(prefs || {
+        conversationId: req.params.id,
+        userId: req.authSession!.userId,
+        customTheme: null,
+        customBubbleColor: null,
+        notificationSound: null,
+        muted: false,
+      });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.patch("/api/conversations/:id/preferences", authMiddleware, async (req, res) => {
+    try {
+      const isMember = await isConversationMember(req.authSession!.userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+      const { customTheme, customBubbleColor, notificationSound, muted } = req.body;
+      const prefs = await storage.upsertConversationPreferences({
+        conversationId: req.params.id,
+        userId: req.authSession!.userId,
+        chatTheme: customTheme,
+        chatBubbleColor: customBubbleColor,
+        notificationSound,
+        muted,
+      });
+      return res.json({
+        ...prefs,
+        customTheme: prefs.chatTheme,
+        customBubbleColor: prefs.chatBubbleColor,
+      });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Suggested Buddies route
+  app.get("/api/users/suggested", authMiddleware, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 10;
+      const suggested = await storage.getSuggestedBuddies(req.authSession!.userId, limit);
+      return res.json(suggested);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Background cleanup for expired ephemeral messages (runs every 30 seconds)
+  setInterval(async () => {
+    try {
+      const deletedCount = await storage.deleteExpiredEphemeralMessages();
+      if (deletedCount > 0) {
+        console.log(`[Cleanup] Deleted ${deletedCount} expired ephemeral messages`);
+        // Notify all connected clients about deleted messages
+        clients.forEach(({ ws }) => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ephemeral_cleanup", deletedCount }));
+          }
+        });
+      }
+    } catch (error) {
+      console.error("[Cleanup] Error deleting ephemeral messages:", error);
+    }
+  }, 30000);
 
   return httpServer;
 }

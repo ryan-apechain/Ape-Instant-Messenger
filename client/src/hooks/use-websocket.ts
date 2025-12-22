@@ -99,6 +99,15 @@ export function useWebSocket(sessionToken: string | null) {
               // User went online/offline
               queryClient.invalidateQueries({ queryKey: ["/api/friends"] });
               break;
+            case "ephemeral_cleanup":
+              // Ephemeral messages were deleted - refresh all conversation messages
+              queryClient.invalidateQueries({ 
+                predicate: (query) => {
+                  const key = query.queryKey as string[];
+                  return key[0] === "/api/conversations" && key[2] === "messages";
+                }
+              });
+              break;
           }
 
           // Call registered handlers for this event type
