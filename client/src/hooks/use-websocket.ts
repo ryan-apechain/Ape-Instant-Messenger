@@ -100,13 +100,15 @@ export function useWebSocket(sessionToken: string | null) {
               queryClient.invalidateQueries({ queryKey: ["/api/friends"] });
               break;
             case "ephemeral_cleanup":
-              // Ephemeral messages were deleted - refresh all conversation messages
+              // Ephemeral messages were deleted - refresh all conversation messages and list
               queryClient.invalidateQueries({ 
                 predicate: (query) => {
                   const key = query.queryKey as string[];
                   return key[0] === "/api/conversations" && key[2] === "messages";
                 }
               });
+              // Also invalidate conversations list to update last message previews
+              queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
               break;
           }
 
