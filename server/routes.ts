@@ -630,6 +630,103 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Reaction routes
+  app.post("/api/messages/:messageId/reactions", authMiddleware, async (req, res) => {
+    try {
+      const userId = req.authSession!.userId;
+      const { emoji } = req.body;
+      
+      if (!emoji) {
+        return res.status(400).json({ error: "Emoji required" });
+      }
+
+      // Get the message to find its conversation
+      const message = await storage.getMessage(req.params.messageId);
+      if (!message) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(userId, message.conversationId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      const reaction = await storage.addReaction({
+        messageId: req.params.messageId,
+        userId,
+        emoji,
+      });
+
+      // Notify WebSocket clients
+      const conv = await storage.getConversationWithDetails(message.conversationId);
+      if (conv) {
+        const user = await storage.getUser(userId);
+        conv.participants.forEach((p: any) => {
+          const client = clients.get(p.userId);
+          if (client && client.ws.readyState === WebSocket.OPEN) {
+            client.ws.send(JSON.stringify({
+              type: "reaction",
+              data: { 
+                messageId: req.params.messageId,
+                reaction: { ...reaction, user },
+                action: "add"
+              },
+            }));
+          }
+        });
+      }
+
+      return res.json(reaction);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/messages/:messageId/reactions/:emoji", authMiddleware, async (req, res) => {
+    try {
+      const userId = req.authSession!.userId;
+      const emoji = decodeURIComponent(req.params.emoji);
+
+      // Get the message to find its conversation
+      const message = await storage.getMessage(req.params.messageId);
+      if (!message) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(userId, message.conversationId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      await storage.removeReaction(req.params.messageId, userId, emoji);
+
+      // Notify WebSocket clients
+      const conv = await storage.getConversationWithDetails(message.conversationId);
+      if (conv) {
+        conv.participants.forEach((p: any) => {
+          const client = clients.get(p.userId);
+          if (client && client.ws.readyState === WebSocket.OPEN) {
+            client.ws.send(JSON.stringify({
+              type: "reaction",
+              data: { 
+                messageId: req.params.messageId,
+                emoji,
+                userId,
+                action: "remove"
+              },
+            }));
+          }
+        });
+      }
+
+      return res.json({ success: true });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   // Tips routes
   app.get("/api/tips", authMiddleware, async (req, res) => {
     try {

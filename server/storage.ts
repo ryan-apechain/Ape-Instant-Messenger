@@ -7,6 +7,7 @@ import {
   conversations,
   conversationParticipants,
   messages,
+  reactions,
   tips,
   type User,
   type InsertUser,
@@ -20,6 +21,8 @@ import {
   type InsertConversationParticipant,
   type Message,
   type InsertMessage,
+  type Reaction,
+  type InsertReaction,
   type Tip,
   type InsertTip,
 } from "@shared/schema";
@@ -53,6 +56,7 @@ export interface IStorage {
   findDirectConversation(userId1: string, userId2: string): Promise<Conversation | undefined>;
 
   // Messages
+  getMessage(id: string): Promise<Message | undefined>;
   getMessages(conversationId: string, limit?: number): Promise<(Message & { sender: User; tips?: Tip[] })[]>;
   createMessage(message: InsertMessage): Promise<Message>;
   markMessagesAsRead(conversationId: string, userId: string): Promise<number>;
@@ -60,6 +64,11 @@ export interface IStorage {
   // Tips
   getTips(userId: string): Promise<Tip[]>;
   createTip(tip: InsertTip): Promise<Tip>;
+
+  // Reactions
+  getReactions(messageId: string): Promise<(Reaction & { user: User })[]>;
+  addReaction(reaction: InsertReaction): Promise<Reaction>;
+  removeReaction(messageId: string, userId: string, emoji: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -280,7 +289,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Messages
-  async getMessages(conversationId: string, limit = 50): Promise<(Message & { sender: User; tips?: Tip[] })[]> {
+  async getMessage(id: string): Promise<Message | undefined> {
+    const [msg] = await db.select().from(messages).where(eq(messages.id, id));
+    return msg;
+  }
+
+  async getMessages(conversationId: string, limit = 50): Promise<(Message & { sender: User; tips?: Tip[]; reactions?: (Reaction & { user: User })[] })[]> {
     const result = await db
       .select({
         message: messages,
@@ -299,10 +313,26 @@ export class DatabaseStorage implements IStorage {
         ? await db.select().from(tips).where(inArray(tips.messageId, messageIds))
         : [];
 
+    // Get reactions for these messages with user info
+    const allReactions =
+      messageIds.length > 0
+        ? await db
+            .select({
+              reaction: reactions,
+              user: users,
+            })
+            .from(reactions)
+            .innerJoin(users, eq(reactions.userId, users.id))
+            .where(inArray(reactions.messageId, messageIds))
+        : [];
+
     return result.map((r) => ({
       ...r.message,
       sender: r.sender,
       tips: allTips.filter((t) => t.messageId === r.message.id),
+      reactions: allReactions
+        .filter((ar) => ar.reaction.messageId === r.message.id)
+        .map((ar) => ({ ...ar.reaction, user: ar.user })),
     }));
   }
 
@@ -347,6 +377,60 @@ export class DatabaseStorage implements IStorage {
   async createTip(tip: InsertTip): Promise<Tip> {
     const [created] = await db.insert(tips).values(tip).returning();
     return created;
+  }
+
+  // Reactions
+  async getReactions(messageId: string): Promise<(Reaction & { user: User })[]> {
+    const result = await db
+      .select({
+        reaction: reactions,
+        user: users,
+      })
+      .from(reactions)
+      .innerJoin(users, eq(reactions.userId, users.id))
+      .where(eq(reactions.messageId, messageId));
+
+    return result.map((r) => ({
+      ...r.reaction,
+      user: r.user,
+    }));
+  }
+
+  async addReaction(reaction: InsertReaction): Promise<Reaction> {
+    // Use upsert to handle duplicate reactions gracefully
+    const [created] = await db
+      .insert(reactions)
+      .values(reaction)
+      .onConflictDoNothing()
+      .returning();
+    
+    // If no reaction was created (already exists), fetch the existing one
+    if (!created) {
+      const [existing] = await db
+        .select()
+        .from(reactions)
+        .where(
+          and(
+            eq(reactions.messageId, reaction.messageId),
+            eq(reactions.userId, reaction.userId),
+            eq(reactions.emoji, reaction.emoji)
+          )
+        );
+      return existing;
+    }
+    return created;
+  }
+
+  async removeReaction(messageId: string, userId: string, emoji: string): Promise<void> {
+    await db
+      .delete(reactions)
+      .where(
+        and(
+          eq(reactions.messageId, messageId),
+          eq(reactions.userId, userId),
+          eq(reactions.emoji, emoji)
+        )
+      );
   }
 }
 

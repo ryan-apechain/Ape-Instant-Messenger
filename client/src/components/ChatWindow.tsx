@@ -53,6 +53,7 @@ export function ChatWindow({
   const [isLoadingGifs, setIsLoadingGifs] = useState(false);
   const [attachedImage, setAttachedImage] = useState<{ url: string; file: File } | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [reactionPickerMessageId, setReactionPickerMessageId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gifSearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -347,6 +348,56 @@ export function ChatWindow({
     setAttachedImage(null);
   };
 
+  // Handle reaction selection
+  const handleReactionSelect = async (emoji: any, messageId: string) => {
+    setReactionPickerMessageId(null);
+    try {
+      const sessionToken = localStorage.getItem("ape_im_session_token");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (sessionToken) {
+        headers["x-session-token"] = sessionToken;
+      }
+
+      await fetch(`/api/messages/${messageId}/reactions`, {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({ emoji: emoji.native }),
+      });
+
+      // Refresh messages to get updated reactions
+      queryClient.invalidateQueries({ 
+        queryKey: ["/api/conversations", conversation?.id, "messages"] 
+      });
+    } catch (error) {
+      console.error("Error adding reaction:", error);
+    }
+  };
+
+  // Remove a reaction
+  const handleRemoveReaction = async (messageId: string, emoji: string) => {
+    try {
+      const sessionToken = localStorage.getItem("ape_im_session_token");
+      const headers: Record<string, string> = {};
+      if (sessionToken) {
+        headers["x-session-token"] = sessionToken;
+      }
+
+      await fetch(`/api/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`, {
+        method: "DELETE",
+        headers,
+        credentials: "include",
+      });
+
+      // Refresh messages to get updated reactions
+      queryClient.invalidateQueries({ 
+        queryKey: ["/api/conversations", conversation?.id, "messages"] 
+      });
+    } catch (error) {
+      console.error("Error removing reaction:", error);
+    }
+  };
+
   // Load trending GIFs when GIF picker opens
   useEffect(() => {
     if (showGifPicker && gifs.length === 0 && !gifSearch) {
@@ -424,10 +475,23 @@ export function ChatWindow({
           ) : (
             messages.map((msg) => {
               const isOwn = msg.senderId === user?.id;
+              // Group reactions by emoji
+              const reactionGroups = (msg.reactions || []).reduce((acc, r) => {
+                if (!acc[r.emoji]) {
+                  acc[r.emoji] = { count: 0, users: [], hasCurrentUser: false };
+                }
+                acc[r.emoji].count++;
+                acc[r.emoji].users.push(r.user?.username || "Unknown");
+                if (r.userId === user?.id) {
+                  acc[r.emoji].hasCurrentUser = true;
+                }
+                return acc;
+              }, {} as Record<string, { count: number; users: string[]; hasCurrentUser: boolean }>);
+
               return (
                 <div
                   key={msg.id}
-                  className={cn("flex gap-2", isOwn && "flex-row-reverse")}
+                  className={cn("flex gap-2 group", isOwn && "flex-row-reverse")}
                 >
                   <Avatar className="w-6 h-6 flex-shrink-0 border border-border">
                     <AvatarImage src={msg.sender?.profilePicture || undefined} />
@@ -435,47 +499,119 @@ export function ChatWindow({
                       {getInitials(msg.sender?.username)}
                     </AvatarFallback>
                   </Avatar>
-                  <div
-                    className={cn(
-                      "max-w-[70%] px-3 py-2 rounded-sm",
-                      isOwn
-                        ? isDark
-                          ? "bg-aim-blue/30 text-white"
-                          : "bg-aim-lightBlue text-black"
-                        : isDark
-                        ? "bg-[#2a2a2a] text-white"
-                        : "bg-[#f0f0f0] text-black"
-                    )}
-                  >
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <span className="text-[10px] font-bold">
-                        {msg.sender?.username}
-                      </span>
-                      <span className="text-[9px] text-muted-foreground">
-                        {format(new Date(msg.createdAt), "h:mm a")}
-                      </span>
-                    </div>
-                    {formatMessageContent(msg.content, msg.formatting)}
-                    {msg.tips && msg.tips.length > 0 && (
-                      <div className="mt-1 flex items-center gap-1 text-[10px] text-aim-yellow">
-                        <Coins className="w-3 h-3" />
-                        <span>Tip attached</span>
+                  <div className="flex flex-col">
+                    <div
+                      className={cn(
+                        "max-w-[70%] px-3 py-2 rounded-sm relative",
+                        isOwn
+                          ? isDark
+                            ? "bg-aim-blue/30 text-white"
+                            : "bg-aim-lightBlue text-black"
+                          : isDark
+                          ? "bg-[#2a2a2a] text-white"
+                          : "bg-[#f0f0f0] text-black"
+                      )}
+                    >
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <span className="text-[10px] font-bold">
+                          {msg.sender?.username}
+                        </span>
+                        <span className="text-[9px] text-muted-foreground">
+                          {format(new Date(msg.createdAt), "h:mm a")}
+                        </span>
                       </div>
-                    )}
-                    {/* Read receipt indicator for own messages */}
-                    {isOwn && (
-                      <div 
-                        className="flex justify-end mt-0.5"
-                        title={msg.readAt ? "Read" : "Delivered"}
+                      {formatMessageContent(msg.content, msg.formatting)}
+                      {msg.tips && msg.tips.length > 0 && (
+                        <div className="mt-1 flex items-center gap-1 text-[10px] text-aim-yellow">
+                          <Coins className="w-3 h-3" />
+                          <span>Tip attached</span>
+                        </div>
+                      )}
+                      {/* Read receipt indicator for own messages */}
+                      {isOwn && (
+                        <div 
+                          className="flex justify-end mt-0.5"
+                          title={msg.readAt ? "Read" : "Delivered"}
+                        >
+                          <CheckCheck 
+                            className={cn(
+                              "w-3 h-3",
+                              msg.readAt 
+                                ? "text-aim-blue" 
+                                : "text-muted-foreground"
+                            )} 
+                          />
+                        </div>
+                      )}
+                      {/* Reaction button - appears on hover */}
+                      <button
+                        onClick={() => setReactionPickerMessageId(reactionPickerMessageId === msg.id ? null : msg.id)}
+                        className={cn(
+                          "absolute -bottom-2 px-1 py-0.5 rounded border text-[10px]",
+                          isDark 
+                            ? "bg-[#2a2a2a] border-[#404040] hover:bg-[#3a3a3a]" 
+                            : "bg-white border-[#c0c0c0] hover:bg-gray-100",
+                          isOwn ? "-left-2" : "-right-2",
+                          "opacity-0 group-hover:opacity-100 transition-opacity"
+                        )}
+                        data-testid={`button-add-reaction-${msg.id}`}
+                        title="Add reaction"
                       >
-                        <CheckCheck 
+                        <Smile className="w-3 h-3" />
+                      </button>
+                      {/* Reaction picker */}
+                      {reactionPickerMessageId === msg.id && (
+                        <div 
                           className={cn(
-                            "w-3 h-3",
-                            msg.readAt 
-                              ? "text-aim-blue" 
-                              : "text-muted-foreground"
-                          )} 
-                        />
+                            "absolute z-50",
+                            isOwn ? "right-0" : "left-0",
+                            "bottom-full mb-1"
+                          )}
+                        >
+                          <Picker
+                            data={data}
+                            onEmojiSelect={(emoji: any) => handleReactionSelect(emoji, msg.id)}
+                            theme={isDark ? "dark" : "light"}
+                            previewPosition="none"
+                            skinTonePosition="search"
+                            set="native"
+                            perLine={8}
+                            maxFrequentRows={2}
+                            onClickOutside={() => setReactionPickerMessageId(null)}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    {/* Display reactions */}
+                    {Object.keys(reactionGroups).length > 0 && (
+                      <div className={cn("flex flex-wrap gap-1 mt-1", isOwn && "justify-end")}>
+                        {Object.entries(reactionGroups).map(([emoji, data]) => (
+                          <button
+                            key={emoji}
+                            onClick={() => {
+                              if (data.hasCurrentUser) {
+                                handleRemoveReaction(msg.id, emoji);
+                              } else {
+                                handleReactionSelect({ native: emoji }, msg.id);
+                              }
+                            }}
+                            className={cn(
+                              "flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] border",
+                              data.hasCurrentUser
+                                ? isDark 
+                                  ? "bg-aim-blue/30 border-aim-blue" 
+                                  : "bg-aim-lightBlue border-aim-blue"
+                                : isDark
+                                  ? "bg-[#2a2a2a] border-[#404040] hover:bg-[#3a3a3a]"
+                                  : "bg-white border-[#c0c0c0] hover:bg-gray-100"
+                            )}
+                            title={data.users.join(", ")}
+                            data-testid={`reaction-${msg.id}-${emoji}`}
+                          >
+                            <span>{emoji}</span>
+                            {data.count > 1 && <span className="text-[9px]">{data.count}</span>}
+                          </button>
+                        ))}
                       </div>
                     )}
                   </div>

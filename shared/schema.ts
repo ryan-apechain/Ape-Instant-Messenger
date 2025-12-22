@@ -70,6 +70,15 @@ export const messages = pgTable("messages", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// Message reactions
+export const reactions = pgTable("reactions", {
+  id: varchar("id", { length: 255 }).primaryKey().default(sql`gen_random_uuid()`),
+  messageId: varchar("message_id", { length: 255 }).notNull().references(() => messages.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 255 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  emoji: varchar("emoji", { length: 10 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Crypto tips/transfers
 export const tips = pgTable("tips", {
   id: varchar("id", { length: 255 }).primaryKey().default(sql`gen_random_uuid()`),
@@ -122,6 +131,12 @@ export const messagesRelations = relations(messages, ({ one, many }) => ({
   conversation: one(conversations, { fields: [messages.conversationId], references: [conversations.id] }),
   sender: one(users, { fields: [messages.senderId], references: [users.id] }),
   tips: many(tips),
+  reactions: many(reactions),
+}));
+
+export const reactionsRelations = relations(reactions, ({ one }) => ({
+  message: one(messages, { fields: [reactions.messageId], references: [messages.id] }),
+  user: one(users, { fields: [reactions.userId], references: [users.id] }),
 }));
 
 export const tipsRelations = relations(tips, ({ one }) => ({
@@ -137,6 +152,7 @@ export const insertFriendSchema = createInsertSchema(friends).omit({ id: true, c
 export const insertConversationSchema = createInsertSchema(conversations).omit({ id: true, createdAt: true, lastMessageAt: true });
 export const insertConversationParticipantSchema = createInsertSchema(conversationParticipants).omit({ joinedAt: true });
 export const insertMessageSchema = createInsertSchema(messages).omit({ id: true, createdAt: true });
+export const insertReactionSchema = createInsertSchema(reactions).omit({ id: true, createdAt: true });
 export const insertTipSchema = createInsertSchema(tips).omit({ id: true, createdAt: true });
 
 // Types
@@ -154,11 +170,14 @@ export type Message = typeof messages.$inferSelect;
 export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export type Tip = typeof tips.$inferSelect;
 export type InsertTip = z.infer<typeof insertTipSchema>;
+export type Reaction = typeof reactions.$inferSelect;
+export type InsertReaction = z.infer<typeof insertReactionSchema>;
 
 // Extended types for API responses
 export type UserWithStatus = User & { isOnline?: boolean };
 export type FriendWithUser = Friend & { friend: User };
-export type MessageWithSender = Message & { sender: User; tips?: Tip[] };
+export type ReactionWithUser = Reaction & { user: User };
+export type MessageWithSender = Message & { sender: User; tips?: Tip[]; reactions?: ReactionWithUser[] };
 export type ConversationWithDetails = Conversation & { 
   participants: (ConversationParticipant & { user: User })[]; 
   lastMessage?: MessageWithSender;
