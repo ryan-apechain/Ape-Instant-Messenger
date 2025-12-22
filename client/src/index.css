@@ -263,13 +263,13 @@
     @apply bg-aim-yellow text-black;
   }
 
-  /* Window title bar gradient - ApeChain Blue */
+  /* Window title bar gradient - ApeChain Holographic 1 */
   .title-bar-gradient {
-    background: linear-gradient(180deg, #2444D9 0%, #1D3FE7 50%, #1835C0 100%);
+    background: linear-gradient(90deg, #FF7CF5 0%, #B15DFF 33%, #00D4FF 66%, #00FFC2 100%);
   }
 
   .title-bar-gradient-dark {
-    background: linear-gradient(180deg, #1835C0 0%, #142B99 50%, #0F2080 100%);
+    background: linear-gradient(90deg, #FF7CF5 0%, #B15DFF 33%, #00D4FF 66%, #00FFC2 100%);
   }
 
   /* Retro scrollbar */
