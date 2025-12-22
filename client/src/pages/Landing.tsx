@@ -269,7 +269,7 @@ export default function Landing() {
             <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
               For Developers
             </h3>
-            <p className="text-white/80 mb-8 max-w-xl mx-auto">
+            <p className="text-lg text-white/80 mb-8 max-w-2xl mx-auto">
               Integrate Ape IM into your ApeChain dApp with our simple SDK. 
               Add native chat to your application in minutes.
             </p>
