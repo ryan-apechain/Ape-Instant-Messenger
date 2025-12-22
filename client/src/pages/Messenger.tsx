@@ -59,6 +59,20 @@ export default function Messenger() {
     refetchInterval: 5000,
   });
 
+  // Sync selectedConversation when conversations update (e.g., after creating a new one)
+  useEffect(() => {
+    if (selectedUser && !selectedConversation) {
+      const existingConv = conversations.find(
+        (c) =>
+          !c.isGroup &&
+          c.participants.some((p) => p.userId === selectedUser.id)
+      );
+      if (existingConv) {
+        setSelectedConversation(existingConv);
+      }
+    }
+  }, [conversations, selectedUser, selectedConversation]);
+
   const handleSelectUser = (selectedFriend: User) => {
     setSelectedUser(selectedFriend);
     const existingConv = conversations.find(

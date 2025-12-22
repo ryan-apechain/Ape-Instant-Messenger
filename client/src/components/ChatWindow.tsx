@@ -66,17 +66,22 @@ export function ChatWindow({
           content,
           formatting,
         });
-        return msgRes.json();
+        return { message: await msgRes.json(), conversationId: newConv.id, isNew: true };
       }
       const res = await apiRequest("POST", `/api/conversations/${conversation.id}/messages`, {
         content,
         formatting,
       });
-      return res.json();
+      return { message: await res.json(), conversationId: conversation.id, isNew: false };
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       setMessage("");
+      // Invalidate conversations to pick up new conversation
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+      // Invalidate specific messages query
+      queryClient.invalidateQueries({ 
+        queryKey: ["/api/conversations", data.conversationId, "messages"] 
+      });
     },
   });
 
