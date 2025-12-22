@@ -175,25 +175,16 @@ export default function Landing() {
             className="max-w-md mx-auto text-left"
             showControls={false}
           >
-            <div className={cn(
-              "p-4",
-              isDark ? "bg-[#1a1a1a]" : "bg-white"
-            )}>
+            <div className="p-4 bg-[#002787]">
               <div className="space-y-3">
                 <div className="flex gap-2">
-                  <div className={cn(
-                    "px-3 py-2 rounded-sm max-w-[80%]",
-                    isDark ? "bg-[#2a2a2a]" : "bg-[#f0f0f0]"
-                  )}>
+                  <div className="px-3 py-2 rounded-sm max-w-[80%] bg-[#001a5c]">
                     <div className="text-[10px] font-bold mb-0.5">CryptoFren</div>
                     <div className="text-xs">yo check out my new NFT!</div>
                   </div>
                 </div>
                 <div className="flex gap-2 justify-end">
-                  <div className={cn(
-                    "px-3 py-2 rounded-sm max-w-[80%]",
-                    isDark ? "bg-aim-blue/30" : "bg-aim-lightBlue"
-                  )}>
+                  <div className="px-3 py-2 rounded-sm max-w-[80%] bg-[#1D3FE7]/40">
                     <div className="text-[10px] font-bold mb-0.5">You</div>
                     <div className="text-xs">that's fire! sending you a tip</div>
                     <div className="flex items-center gap-1 mt-1 text-[10px] bg-gradient-to-r from-[#FF7CF5] via-[#B15DFF] via-[#00D4FF] to-[#00FFC2] bg-clip-text text-transparent">
@@ -223,10 +214,7 @@ export default function Landing() {
                   showControls={false}
                   className="h-full"
                 >
-                  <div className={cn(
-                    "p-4 flex gap-4",
-                    isDark ? "bg-[#2a2a2a]" : "bg-[#f5f5f5]"
-                  )}>
+                  <div className="p-4 flex gap-4 bg-[#002787]">
                     <div className={cn(
                       "w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-none",
                       "bg-gradient-to-br from-[#FF7CF5]/20 via-[#B15DFF]/20 to-[#00FFC2]/20"
@@ -256,15 +244,11 @@ export default function Landing() {
                 <div
                   key={i}
                   className={cn(
-                    "flex gap-3 p-4 rounded-none",
-                    i % 2 === 0 ? "" : "flex-row-reverse text-right",
-                    isDark ? "bg-[#1a1a1a]/80" : "bg-white/20"
+                    "flex gap-3 p-4 rounded-none bg-[#002787]",
+                    i % 2 === 0 ? "" : "flex-row-reverse text-right"
                   )}
                 >
-                  <div className={cn(
-                    "w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0",
-                    isDark ? "bg-[#2a2a2a]" : "bg-[#c0c0c0]"
-                  )}>
+                  <div className="w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0 bg-[#001a5c]">
                     <span className="text-sm font-bold">
                       {t.username.slice(0, 2).toUpperCase()}
                     </span>
