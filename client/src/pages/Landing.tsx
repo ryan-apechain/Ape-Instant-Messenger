@@ -155,7 +155,7 @@ export default function Landing() {
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
-            <WalletConnectButton testIdSuffix="hero" />
+            <WalletConnectButton testIdSuffix="hero" size="lg" />
             <RetroButton
               variant="default"
               size="lg"
