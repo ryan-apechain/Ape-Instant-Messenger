@@ -196,8 +196,8 @@ export default function Landing() {
                   )}>
                     <div className="text-[10px] font-bold mb-0.5">You</div>
                     <div className="text-xs">that's fire! sending you a tip</div>
-                    <div className="flex items-center gap-1 mt-1 text-[10px] text-aim-yellow">
-                      <Coins className="w-3 h-3" />
+                    <div className="flex items-center gap-1 mt-1 text-[10px] bg-gradient-to-r from-[#FF7CF5] via-[#B15DFF] via-[#00D4FF] to-[#00FFC2] bg-clip-text text-transparent">
+                      <Coins className="w-3 h-3 text-[#B15DFF]" />
                       <span>0.1 APE sent</span>
                     </div>
                   </div>
@@ -229,9 +229,9 @@ export default function Landing() {
                   )}>
                     <div className={cn(
                       "w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-none",
-                      isDark ? "bg-aim-yellow/20" : "bg-aim-yellow/30"
+                      "bg-gradient-to-br from-[#FF7CF5]/20 via-[#B15DFF]/20 to-[#00FFC2]/20"
                     )}>
-                      <feature.icon className="w-6 h-6 text-aim-yellow" />
+                      <feature.icon className="w-6 h-6 text-[#B15DFF]" />
                     </div>
                     <div>
                       <h4 className="font-bold text-sm mb-1">{feature.title}</h4>

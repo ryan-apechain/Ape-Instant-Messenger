@@ -39,9 +39,10 @@ export function RetroButton({
         : "bg-[#c0c0c0] text-black border-t-white border-l-white border-b-[#808080] border-r-[#808080] active:border-t-[#808080] active:border-l-[#808080] active:border-b-white active:border-r-white"
     ),
     primary: cn(
-      "border-2 bg-aim-yellow text-black",
-      "border-t-[#ffe566] border-l-[#ffe566] border-b-[#cc9900] border-r-[#cc9900]",
-      "active:border-t-[#cc9900] active:border-l-[#cc9900] active:border-b-[#ffe566] active:border-r-[#ffe566]"
+      "border-2 text-black font-bold",
+      "bg-gradient-to-r from-[#FF7CF5] via-[#B15DFF] via-[#00D4FF] to-[#00FFC2]",
+      "border-t-[#FFB8F9] border-l-[#FFB8F9] border-b-[#00A3C7] border-r-[#00A3C7]",
+      "active:border-t-[#00A3C7] active:border-l-[#00A3C7] active:border-b-[#FFB8F9] active:border-r-[#FFB8F9]"
     ),
     ghost: cn(
       "bg-transparent border-none",
