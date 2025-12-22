@@ -349,6 +349,49 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // GIF search routes - Using GIPHY API
+  app.get("/api/gifs/search", authMiddleware, async (req, res) => {
+    try {
+      const query = req.query.q as string;
+      if (!query) {
+        return res.json([]);
+      }
+
+      const giphyApiKey = process.env.GIPHY_API_KEY;
+      if (!giphyApiKey) {
+        // Return empty array if no API key configured
+        return res.json([]);
+      }
+
+      // Use trending endpoint for "trending" query, otherwise search
+      const isTrending = query.toLowerCase() === "trending";
+      const endpoint = isTrending
+        ? `https://api.giphy.com/v1/gifs/trending?api_key=${giphyApiKey}&limit=20&rating=pg-13`
+        : `https://api.giphy.com/v1/gifs/search?api_key=${giphyApiKey}&q=${encodeURIComponent(query)}&limit=20&rating=pg-13`;
+
+      const response = await fetch(endpoint);
+      
+      if (!response.ok) {
+        console.error("GIPHY API error:", await response.text());
+        return res.json([]);
+      }
+
+      const data = await response.json();
+      
+      // Transform to simpler format
+      const gifs = (data.data || []).map((gif: any) => ({
+        id: gif.id,
+        url: gif.images?.original?.url || gif.images?.downsized?.url || "",
+        preview: gif.images?.fixed_width_small?.url || gif.images?.fixed_width?.url || "",
+      })).filter((gif: any) => gif.url && gif.preview);
+
+      return res.json(gifs);
+    } catch (error: any) {
+      console.error("GIF search error:", error);
+      return res.json([]);
+    }
+  });
+
   // Friends routes
   app.get("/api/friends", authMiddleware, async (req, res) => {
     try {

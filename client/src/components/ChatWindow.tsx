@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Bold, Italic, Underline, Smile, Gift, Coins, Image } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2 } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -13,6 +13,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import type { User, MessageWithSender, ConversationWithDetails } from "@shared/schema";
 import { format } from "date-fns";
+import Picker from "@emoji-mart/react";
+import data from "@emoji-mart/data";
 
 interface ChatWindowProps {
   recipient: User | null;
@@ -45,8 +47,13 @@ export function ChatWindow({
     color: "#000000",
   });
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showGifPicker, setShowGifPicker] = useState(false);
+  const [gifSearch, setGifSearch] = useState("");
+  const [gifs, setGifs] = useState<Array<{ id: string; url: string; preview: string }>>([]);
+  const [isLoadingGifs, setIsLoadingGifs] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const gifSearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
@@ -128,7 +135,55 @@ export function ChatWindow({
     return <span className={className} style={style}>{content}</span>;
   };
 
-  const emojis = ["😀", "😂", "😍", "🤔", "👍", "👎", "🎉", "🔥", "💯", "❤️", "😎", "🙌"];
+  // GIF search function with debounce
+  const searchGifs = async (query: string) => {
+    if (!query.trim()) {
+      setGifs([]);
+      return;
+    }
+    setIsLoadingGifs(true);
+    try {
+      const res = await fetch(`/api/gifs/search?q=${encodeURIComponent(query)}`);
+      const data = await res.json();
+      setGifs(data);
+    } catch (error) {
+      console.error("GIF search error:", error);
+      setGifs([]);
+    } finally {
+      setIsLoadingGifs(false);
+    }
+  };
+
+  const handleGifSearchChange = (value: string) => {
+    setGifSearch(value);
+    if (gifSearchTimeoutRef.current) {
+      clearTimeout(gifSearchTimeoutRef.current);
+    }
+    gifSearchTimeoutRef.current = setTimeout(() => {
+      searchGifs(value);
+    }, 300);
+  };
+
+  const handleEmojiSelect = (emoji: any) => {
+    setMessage((prev) => prev + emoji.native);
+    setShowEmojiPicker(false);
+    textareaRef.current?.focus();
+  };
+
+  const handleGifSelect = (gif: { id: string; url: string; preview: string }) => {
+    setMessage((prev) => prev + ` ${gif.url} `);
+    setShowGifPicker(false);
+    setGifSearch("");
+    setGifs([]);
+    textareaRef.current?.focus();
+  };
+
+  // Load trending GIFs when GIF picker opens
+  useEffect(() => {
+    if (showGifPicker && gifs.length === 0 && !gifSearch) {
+      searchGifs("trending");
+    }
+  }, [showGifPicker]);
 
   if (!recipient) {
     return (
@@ -291,30 +346,97 @@ export function ChatWindow({
             <div className="relative">
               <RetroButton
                 size="sm"
-                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                onClick={() => {
+                  setShowEmojiPicker(!showEmojiPicker);
+                  setShowGifPicker(false);
+                }}
                 data-testid="button-emoji-picker"
               >
                 <Smile className="w-3 h-3" />
               </RetroButton>
               {showEmojiPicker && (
+                <div className="absolute bottom-full left-0 mb-1 z-50">
+                  <Picker
+                    data={data}
+                    onEmojiSelect={handleEmojiSelect}
+                    theme={isDark ? "dark" : "light"}
+                    previewPosition="none"
+                    skinTonePosition="search"
+                    set="native"
+                    perLine={8}
+                    maxFrequentRows={2}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="relative">
+              <RetroButton
+                size="sm"
+                onClick={() => {
+                  setShowGifPicker(!showGifPicker);
+                  setShowEmojiPicker(false);
+                }}
+                data-testid="button-gif-picker"
+              >
+                <Image className="w-3 h-3" />
+              </RetroButton>
+              {showGifPicker && (
                 <div className={cn(
-                  "absolute bottom-full left-0 mb-1 p-3 grid grid-cols-6 gap-1 z-50 rounded min-w-[240px]",
+                  "absolute bottom-full left-0 mb-1 z-50 rounded w-[320px]",
                   isDark ? "bg-[#2a2a2a] border-[#404040]" : "bg-white border-[#c0c0c0]",
                   "border-2 shadow-lg"
                 )}>
-                  {emojis.map((emoji) => (
+                  <div className="p-2 border-b border-border flex items-center gap-2">
+                    <Search className="w-4 h-4 text-muted-foreground" />
+                    <input
+                      type="text"
+                      value={gifSearch}
+                      onChange={(e) => handleGifSearchChange(e.target.value)}
+                      placeholder="Search GIFs..."
+                      className="flex-1 bg-transparent text-sm outline-none"
+                      data-testid="input-gif-search"
+                    />
                     <button
-                      key={emoji}
                       onClick={() => {
-                        setMessage((prev) => prev + emoji);
-                        setShowEmojiPicker(false);
-                        textareaRef.current?.focus();
+                        setShowGifPicker(false);
+                        setGifSearch("");
+                        setGifs([]);
                       }}
-                      className="w-9 h-9 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 rounded text-2xl"
+                      className="p-1 hover:bg-black/10 dark:hover:bg-white/10 rounded"
                     >
-                      {emoji}
+                      <X className="w-3 h-3" />
                     </button>
-                  ))}
+                  </div>
+                  <div className="h-[200px] overflow-y-auto p-2 grid grid-cols-2 gap-2">
+                    {isLoadingGifs ? (
+                      <div className="col-span-2 flex items-center justify-center h-full">
+                        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                      </div>
+                    ) : gifs.length > 0 ? (
+                      gifs.map((gif) => (
+                        <button
+                          key={gif.id}
+                          onClick={() => handleGifSelect(gif)}
+                          className="rounded overflow-hidden hover:ring-2 hover:ring-primary"
+                          data-testid={`button-gif-${gif.id}`}
+                        >
+                          <img
+                            src={gif.preview}
+                            alt="GIF"
+                            className="w-full h-auto"
+                            loading="lazy"
+                          />
+                        </button>
+                      ))
+                    ) : (
+                      <div className="col-span-2 flex items-center justify-center h-full text-muted-foreground text-xs">
+                        {gifSearch ? "No GIFs found" : "Type to search for GIFs"}
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-1 text-center text-[9px] text-muted-foreground border-t border-border">
+                    Powered by GIPHY
+                  </div>
                 </div>
               )}
             </div>
