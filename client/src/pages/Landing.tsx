@@ -216,10 +216,7 @@ export default function Landing() {
                   className="h-full"
                 >
                   <div className="p-4 flex gap-4 bg-[#0054FA] h-full">
-                    <div className={cn(
-                      "w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-none",
-                      "bg-gradient-to-br from-[#FF7CF5]/20 via-[#B15DFF]/20 to-[#00FFC2]/20"
-                    )}>
+                    <div className="w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-none bg-[#000000]">
                       <feature.icon className="w-6 h-6 text-[#B15DFF]" />
                     </div>
                     <div>
