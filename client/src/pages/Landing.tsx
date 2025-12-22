@@ -146,9 +146,9 @@ export default function Landing() {
             "text-lg mb-8 max-w-2xl mx-auto",
             "text-white/80"
           )}>
-            Remember the golden era of instant messaging? We brought it back, 
-            supercharged with crypto tipping, NFT verification, and 
-            seamless Web3 integration on ApeChain.
+            Remember the golden era of instant messaging? Just you and your friends - no algos, no ads, no noise.
+            <br /><br />
+            We brought that nostalgic feeling back, supercharged from the future.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
