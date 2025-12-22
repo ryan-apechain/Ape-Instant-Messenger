@@ -94,12 +94,19 @@ function PollMessage({ messageId, onVote, isVoting, isDark }: PollMessageProps) 
   const totalVotes = pollData.totalVotes || 0;
 
   return (
-    <div className="space-y-2 min-w-[200px]">
+    <div 
+      className={cn(
+        "space-y-2 min-w-[220px] p-3 rounded-md",
+        isDark ? "bg-[#1a1a1a]" : "bg-white"
+      )}
+    >
       <div className="flex items-center gap-2">
-        <BarChart3 className="w-4 h-4" />
-        <span className="font-bold text-sm">{pollData.question}</span>
+        <BarChart3 className={cn("w-4 h-4", isDark ? "text-aim-blue" : "text-aim-darkBlue")} />
+        <span className={cn("font-bold text-sm", isDark ? "text-white" : "text-gray-900")}>
+          {pollData.question}
+        </span>
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {pollData.options.map((option) => {
           const percentage = totalVotes > 0 ? Math.round((option.voteCount / totalVotes) * 100) : 0;
           const isVoted = pollData.userVotes?.includes(option.id);
@@ -110,30 +117,44 @@ function PollMessage({ messageId, onVote, isVoting, isDark }: PollMessageProps) 
               onClick={() => !isVoted && onVote(option.id)}
               disabled={isVoting}
               className={cn(
-                "w-full text-left px-2 py-1.5 rounded text-sm relative overflow-hidden border transition-colors",
+                "w-full text-left px-3 py-2 rounded-md text-sm relative overflow-hidden border-2 transition-all",
                 isDark 
-                  ? "border-[#404040] hover:border-[#606060]" 
-                  : "border-[#c0c0c0] hover:border-[#a0a0a0]",
-                isVoted && "border-aim-blue"
+                  ? "bg-[#2a2a2a] border-[#404040] hover:border-aim-blue/50" 
+                  : "bg-gray-50 border-gray-200 hover:border-aim-blue/50",
+                isVoted && "border-aim-blue bg-aim-blue/10"
               )}
               data-testid={`button-vote-option-${option.id}`}
             >
               <div 
                 className={cn(
-                  "absolute inset-y-0 left-0 transition-all",
-                  isVoted ? "bg-aim-blue/30" : "bg-muted/50"
+                  "absolute inset-y-0 left-0 transition-all rounded-l",
+                  isVoted ? "bg-aim-blue/30" : isDark ? "bg-aim-blue/20" : "bg-aim-blue/15"
                 )}
                 style={{ width: `${percentage}%` }}
               />
               <div className="relative flex items-center justify-between gap-2">
-                <span className={isVoted ? "font-medium" : ""}>{option.optionText}</span>
-                <span className="text-xs text-muted-foreground">{percentage}%</span>
+                <span className={cn(
+                  "font-medium",
+                  isDark ? "text-white" : "text-gray-900",
+                  isVoted && "text-aim-blue"
+                )}>
+                  {option.optionText}
+                </span>
+                <span className={cn(
+                  "text-xs font-semibold",
+                  isDark ? "text-gray-400" : "text-gray-600"
+                )}>
+                  {percentage}%
+                </span>
               </div>
             </button>
           );
         })}
       </div>
-      <div className="text-xs text-muted-foreground">
+      <div className={cn(
+        "text-xs font-medium pt-1",
+        isDark ? "text-gray-400" : "text-gray-500"
+      )}>
         {totalVotes} vote{totalVotes !== 1 ? "s" : ""}
       </div>
     </div>
