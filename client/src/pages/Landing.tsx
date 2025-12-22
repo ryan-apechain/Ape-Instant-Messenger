@@ -145,12 +145,11 @@ export default function Landing() {
             "text-white/80"
           )}>
             <p className="mb-4">Remember the golden era of instant messaging?</p>
-            <ul className="space-y-1 mb-4">
+            <ul className="space-y-1">
               <li>Just you & your friends - no algos, no ads, no noise.</li>
               <li>Real connection, real conversations.</li>
               <li>Private & secure.</li>
             </ul>
-            <p>We've brought instant messaging back to the future!</p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
