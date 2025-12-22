@@ -17,6 +17,7 @@ export const users = pgTable("users", {
   isProfileComplete: boolean("is_profile_complete").default(false).notNull(),
   nftPfpContract: varchar("nft_pfp_contract", { length: 255 }),
   nftPfpTokenId: varchar("nft_pfp_token_id", { length: 255 }),
+  readReceiptsEnabled: boolean("read_receipts_enabled").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -65,6 +66,7 @@ export const messages = pgTable("messages", {
   senderId: varchar("sender_id", { length: 255 }).notNull().references(() => users.id, { onDelete: "cascade" }),
   content: text("content").notNull(),
   formatting: jsonb("formatting"),
+  readAt: timestamp("read_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
