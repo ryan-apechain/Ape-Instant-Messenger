@@ -266,7 +266,7 @@ export default function Landing() {
           isDark ? "bg-[#000000]" : "bg-white/10"
         )}>
           <div className="max-w-4xl mx-auto px-4 text-center">
-            <h3 className="text-2xl font-bold text-white mb-4">
+            <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
               For Developers
             </h3>
             <p className="text-white/80 mb-8 max-w-xl mx-auto">
