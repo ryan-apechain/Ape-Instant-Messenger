@@ -590,7 +590,7 @@ export function ChatWindow({
                           className={cn(
                             "absolute z-50",
                             isOwn ? "right-0" : "left-0",
-                            "bottom-full mb-1"
+                            "top-full mt-1"
                           )}
                           onClick={(e) => e.stopPropagation()}
                         >
