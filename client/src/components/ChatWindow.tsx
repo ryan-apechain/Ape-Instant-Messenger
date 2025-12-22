@@ -89,6 +89,7 @@ export function ChatWindow({
     },
     onSuccess: (data) => {
       setMessage("");
+      setAttachedImage(null); // Clear attached image on successful send
       // Invalidate conversations to pick up new conversation
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
       // Invalidate specific messages query
@@ -146,7 +147,7 @@ export function ChatWindow({
         content = content ? `${content} [img:${attachedImage.url}]` : `[img:${attachedImage.url}]`;
       }
       sendMessageMutation.mutate(content);
-      setAttachedImage(null);
+      // Note: attachedImage is cleared in onSuccess handler
     }
   };
 
