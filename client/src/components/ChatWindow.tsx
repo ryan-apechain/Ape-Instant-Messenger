@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ThemeSettingsModal } from "@/components/ThemeSettingsModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useWebSocket } from "@/hooks/use-websocket";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import type { User, MessageWithSender, ConversationWithDetails } from "@shared/schema";
@@ -75,6 +76,9 @@ export function ChatWindow({
   const [showThemeSettings, setShowThemeSettings] = useState(false);
   const [ephemeralMode, setEphemeralMode] = useState(false);
   const [ephemeralDuration, setEphemeralDuration] = useState(30000); // Default 30 seconds
+  const [typingUsers, setTypingUsers] = useState<Map<string, { username: string; timestamp: number }>>(new Map());
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const lastTypingSentRef = useRef<number>(0);
 
   const EPHEMERAL_DURATIONS = [
     { label: "30s", value: 30000 },
@@ -109,6 +113,57 @@ export function ChatWindow({
 
   // Debug logging
   console.log("[ChatWindow] conversation:", conversation?.id, "recipient:", recipient?.id, "messages count:", messages.length);
+
+  // WebSocket for typing indicators
+  const sessionToken = localStorage.getItem("ape_im_session_token");
+  const { sendTyping, on } = useWebSocket(sessionToken);
+
+  // Handle incoming typing events
+  useEffect(() => {
+    const cleanup = on("typing", (data: { userId: string; conversationId: string }) => {
+      if (data.conversationId === conversation?.id && data.userId !== user?.id) {
+        // Find the username from conversation participants
+        const participant = conversation?.participants?.find((p: any) => p.userId === data.userId);
+        const username = participant?.user?.username || "Someone";
+        
+        setTypingUsers((prev) => {
+          const next = new Map(prev);
+          next.set(data.userId, { username, timestamp: Date.now() });
+          return next;
+        });
+      }
+    });
+    return cleanup;
+  }, [on, conversation?.id, conversation?.participants, user?.id]);
+
+  // Clear expired typing indicators (after 3 seconds of no typing)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      setTypingUsers((prev) => {
+        const next = new Map(prev);
+        let changed = false;
+        prev.forEach((value, key) => {
+          if (now - value.timestamp > 3000) {
+            next.delete(key);
+            changed = true;
+          }
+        });
+        return changed ? next : prev;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Send typing indicator when user types (throttled)
+  const handleTyping = useCallback(() => {
+    if (!conversation?.id) return;
+    const now = Date.now();
+    if (now - lastTypingSentRef.current > 2000) {
+      sendTyping(conversation.id);
+      lastTypingSentRef.current = now;
+    }
+  }, [conversation?.id, sendTyping]);
 
   const sendMessageMutation = useMutation({
     mutationFn: async (params: { content: string; isEphemeral?: boolean; ephemeralDurationMs?: number }) => {
@@ -694,7 +749,7 @@ export function ChatWindow({
                       {/* Read receipt indicator for own messages */}
                       {isOwn && (
                         <div 
-                          className="flex justify-end mt-0.5"
+                          className="flex justify-end mt-0.5 items-center gap-1"
                           title={msg.readAt ? "Read" : "Delivered"}
                         >
                           <CheckCheck 
@@ -705,6 +760,13 @@ export function ChatWindow({
                                 : "text-muted-foreground"
                             )} 
                           />
+                          {/* Group chat "seen by" indicator */}
+                          {conversation?.isGroup && msg.readAt && msg.readReceipts && msg.readReceipts.length > 0 && (
+                            <span className="text-[9px] text-muted-foreground">
+                              Seen by {msg.readReceipts.slice(0, 3).map((r: any) => r.user?.username || "Unknown").join(", ")}
+                              {msg.readReceipts.length > 3 && ` +${msg.readReceipts.length - 3}`}
+                            </span>
+                          )}
                         </div>
                       )}
                       {/* Reaction button - appears on hover */}
@@ -785,6 +847,15 @@ export function ChatWindow({
             })
           )}
           <div ref={messagesEndRef} />
+          {/* Typing indicator */}
+          {typingUsers.size > 0 && (
+            <div className="flex items-center gap-2 px-2 py-1 text-[11px] text-muted-foreground">
+              <TypingIndicator />
+              <span>
+                {Array.from(typingUsers.values()).map((u) => u.username).join(", ")} {typingUsers.size === 1 ? "is" : "are"} typing...
+              </span>
+            </div>
+          )}
         </div>
 
         <div className={cn(
@@ -1016,7 +1087,10 @@ export function ChatWindow({
             <RetroTextarea
               ref={textareaRef}
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                handleTyping();
+              }}
               onKeyDown={handleKeyDown}
               placeholder="Type your message..."
               rows={2}

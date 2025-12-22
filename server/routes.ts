@@ -644,6 +644,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       const count = await storage.markMessagesAsRead(req.params.id, userId);
       
+      // Also add detailed read receipts for each message (for group chat "seen by")
+      if (count > 0) {
+        const messages = await storage.getMessages(req.params.id, 50);
+        const unreadMessages = messages.filter((m) => m.senderId !== userId);
+        for (const msg of unreadMessages) {
+          await storage.addMessageReadReceipt(msg.id, userId);
+        }
+      }
+      
       // Notify other participants via WebSocket that messages were read
       const conv = await storage.getConversationWithDetails(req.params.id);
       if (conv && count > 0) {
@@ -665,6 +674,30 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       return res.json({ markedRead: count, readReceiptsEnabled: true });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get read receipts for a specific message (for group chat "seen by")
+  app.get("/api/messages/:messageId/read-receipts", authMiddleware, async (req, res) => {
+    try {
+      const userId = req.authSession!.userId;
+      
+      // Get the message to find its conversation
+      const message = await storage.getMessage(req.params.messageId);
+      if (!message) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(userId, message.conversationId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      const receipts = await storage.getMessageReadReceipts(req.params.messageId);
+      return res.json(receipts);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }

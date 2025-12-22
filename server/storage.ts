@@ -319,7 +319,7 @@ export class DatabaseStorage implements IStorage {
     const [conv] = await db.insert(conversations).values(conversation).returning();
 
     // Add all participants including the creator
-    const allParticipants = [...new Set([conversation.createdBy, ...participantIds])];
+    const allParticipants = Array.from(new Set([conversation.createdBy, ...participantIds]));
     await db.insert(conversationParticipants).values(
       allParticipants.map((userId) => ({
         conversationId: conv.id,
@@ -351,7 +351,7 @@ export class DatabaseStorage implements IStorage {
     return msg;
   }
 
-  async getMessages(conversationId: string, limit = 50): Promise<(Message & { sender: User; tips?: Tip[]; reactions?: (Reaction & { user: User })[] })[]> {
+  async getMessages(conversationId: string, limit = 50): Promise<(Message & { sender: User; tips?: Tip[]; reactions?: (Reaction & { user: User })[]; readReceipts?: (MessageReadReceipt & { user: User })[] })[]> {
     const result = await db
       .select({
         message: messages,
@@ -383,6 +383,19 @@ export class DatabaseStorage implements IStorage {
             .where(inArray(reactions.messageId, messageIds))
         : [];
 
+    // Get read receipts for these messages (for group chat "seen by")
+    const allReadReceipts =
+      messageIds.length > 0
+        ? await db
+            .select({
+              receipt: messageReadReceipts,
+              user: users,
+            })
+            .from(messageReadReceipts)
+            .innerJoin(users, eq(messageReadReceipts.userId, users.id))
+            .where(inArray(messageReadReceipts.messageId, messageIds))
+        : [];
+
     return result.map((r) => ({
       ...r.message,
       sender: r.sender,
@@ -390,6 +403,9 @@ export class DatabaseStorage implements IStorage {
       reactions: allReactions
         .filter((ar) => ar.reaction.messageId === r.message.id)
         .map((ar) => ({ ...ar.reaction, user: ar.user })),
+      readReceipts: allReadReceipts
+        .filter((rr) => rr.receipt.messageId === r.message.id)
+        .map((rr) => ({ ...rr.receipt, user: rr.user })),
     }));
   }
 

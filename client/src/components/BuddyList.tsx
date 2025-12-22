@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, UserPlus, Users, Search, Settings, LogOut, Check, X } from "lucide-react";
+import { ChevronDown, ChevronRight, UserPlus, Users, Search, Settings, LogOut, Check, X, Sparkles } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -43,7 +43,7 @@ export function BuddyList({
   const isDark = theme === "dark";
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
-    new Set(["online", "offline", "uncategorized", "pending"])
+    new Set(["online", "offline", "uncategorized", "pending", "suggested"])
   );
 
   const { data: friendsData } = useQuery<{ friends: FriendWithUser[]; categories: FriendCategory[] }>({
@@ -55,6 +55,22 @@ export function BuddyList({
     queryKey: ["/api/friends/pending"],
     enabled: !!user,
     refetchInterval: 10000,
+  });
+
+  const { data: suggestedBuddies = [] } = useQuery<User[]>({
+    queryKey: ["/api/users/suggested"],
+    enabled: !!user,
+    refetchInterval: 60000, // Refresh every minute
+  });
+
+  const addFriendMutation = useMutation({
+    mutationFn: async (friendId: string) => {
+      return apiRequest("POST", "/api/friends", { friendId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/friends"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users/suggested"] });
+    },
   });
 
   const acceptFriendMutation = useMutation({
@@ -266,6 +282,82 @@ export function BuddyList({
     );
   };
 
+  const renderSuggestedBuddyItem = (buddy: User) => {
+    return (
+      <div
+        key={buddy.id}
+        className={cn(
+          "w-full flex items-center gap-2 md:gap-2 gap-3 px-2 md:px-2 px-3 py-2 md:py-1",
+          "hover:bg-black/5 dark:hover:bg-white/5"
+        )}
+        data-testid={`suggested-buddy-${buddy.id}`}
+      >
+        <div className="relative flex-shrink-0">
+          <Avatar 
+            className="w-10 h-10 md:w-8 md:h-8 border border-border"
+            isNftVerified={!!buddy.nftPfpContract}
+          >
+            <AvatarImage src={buddy.profilePicture || undefined} />
+            <AvatarFallback className="text-xs md:text-[10px] bg-muted">
+              {getInitials(buddy.username)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="absolute -bottom-0.5 -right-0.5">
+            <StatusIndicator status={buddy.status as any || "offline"} size="sm" />
+          </div>
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm md:text-xs font-medium truncate">{buddy.username || "Unknown"}</div>
+          {buddy.awayMessage && (
+            <div className="text-xs md:text-[10px] text-muted-foreground truncate italic">
+              {buddy.awayMessage}
+            </div>
+          )}
+        </div>
+        <RetroButton
+          size="sm"
+          onClick={() => addFriendMutation.mutate(buddy.id)}
+          disabled={addFriendMutation.isPending}
+          className="p-1 min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0 md:h-6"
+          data-testid={`button-add-buddy-${buddy.id}`}
+        >
+          <UserPlus className="w-4 h-4 md:w-3 md:h-3" />
+        </RetroButton>
+      </div>
+    );
+  };
+
+  const renderSuggestedBuddies = () => {
+    if (suggestedBuddies.length === 0) return null;
+
+    const isExpanded = expandedCategories.has("suggested");
+
+    return (
+      <div className="mb-1">
+        <button
+          onClick={() => toggleCategory("suggested")}
+          className={cn(
+            "w-full flex items-center gap-1 px-2 md:px-2 px-3 py-2 md:py-1 text-left font-bold text-sm md:text-xs",
+            isDark ? "text-purple-400" : "text-purple-600"
+          )}
+          data-testid="category-toggle-suggested"
+        >
+          {isExpanded ? (
+            <ChevronDown className="w-4 h-4 md:w-3 md:h-3" />
+          ) : (
+            <ChevronRight className="w-4 h-4 md:w-3 md:h-3" />
+          )}
+          <Sparkles className="w-4 h-4 md:w-3 md:h-3" />
+          <span>Suggested Buddies</span>
+          <span className="text-muted-foreground">({suggestedBuddies.length})</span>
+        </button>
+        {isExpanded && (
+          <div className="ml-2">{suggestedBuddies.map(renderSuggestedBuddyItem)}</div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <RetroWindow
       title={`Buddy List - ${user?.username || "Guest"}`}
@@ -336,6 +428,7 @@ export function BuddyList({
           {renderPendingRequests()}
           {renderCategory("Online", "online", onlineFriends)}
           {renderCategory("Offline", "offline", offlineFriends)}
+          {renderSuggestedBuddies()}
         </div>
 
         <div className={cn(
