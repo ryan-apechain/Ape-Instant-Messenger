@@ -415,7 +415,7 @@ export function ChatWindow({
                       <X className="w-3 h-3" />
                     </button>
                   </div>
-                  <div className="h-[200px] overflow-y-auto p-2 grid grid-cols-2 gap-2">
+                  <div className="h-[300px] overflow-y-auto p-2 grid grid-cols-2 gap-2">
                     {isLoadingGifs ? (
                       <div className="col-span-2 flex items-center justify-center h-full">
                         <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
@@ -425,13 +425,13 @@ export function ChatWindow({
                         <button
                           key={gif.id}
                           onClick={() => handleGifSelect(gif)}
-                          className="rounded overflow-hidden hover:ring-2 hover:ring-primary"
+                          className="rounded overflow-hidden hover:ring-2 hover:ring-primary aspect-square"
                           data-testid={`button-gif-${gif.id}`}
                         >
                           <img
                             src={gif.preview}
                             alt="GIF"
-                            className="w-full h-auto"
+                            className="w-full h-full object-cover"
                             loading="lazy"
                           />
                         </button>
