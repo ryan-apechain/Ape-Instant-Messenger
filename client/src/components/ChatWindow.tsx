@@ -54,6 +54,9 @@ export function ChatWindow({
     refetchInterval: 3000,
   });
 
+  // Debug logging
+  console.log("[ChatWindow] conversation:", conversation?.id, "recipient:", recipient?.id, "messages count:", messages.length);
+
   const sendMessageMutation = useMutation({
     mutationFn: async (content: string) => {
       if (!conversation?.id) {
