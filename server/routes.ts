@@ -864,7 +864,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/preferences", authMiddleware, async (req, res) => {
     try {
       const prefs = await storage.getUserPreferences(req.authSession!.userId);
-      return res.json(prefs || {
+      if (prefs) {
+        return res.json({
+          ...prefs,
+          theme: prefs.chatTheme,
+          bubbleColor: prefs.chatBubbleColor,
+        });
+      }
+      return res.json({
         userId: req.authSession!.userId,
         theme: "default",
         bubbleColor: "#1D3FE7",
@@ -904,7 +911,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
       const prefs = await storage.getConversationPreferences(req.params.id, req.authSession!.userId);
-      return res.json(prefs || {
+      if (prefs) {
+        return res.json({
+          ...prefs,
+          customTheme: prefs.chatTheme,
+          customBubbleColor: prefs.chatBubbleColor,
+        });
+      }
+      return res.json({
         conversationId: req.params.id,
         userId: req.authSession!.userId,
         customTheme: null,
