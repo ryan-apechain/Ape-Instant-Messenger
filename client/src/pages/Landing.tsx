@@ -245,7 +245,7 @@ export default function Landing() {
                   key={i}
                   className="flex gap-3 p-4 rounded-none bg-[#002787]"
                 >
-                  <div className="w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0 bg-[#001a5c]">
+                  <div className="w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0 bg-[#000000]">
                     <span className="text-sm font-bold">
                       {t.username.slice(0, 2).toUpperCase()}
                     </span>
