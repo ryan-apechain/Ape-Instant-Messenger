@@ -298,7 +298,7 @@ export function ChatWindow({
               </RetroButton>
               {showEmojiPicker && (
                 <div className={cn(
-                  "absolute bottom-full left-0 mb-1 p-2 grid grid-cols-6 gap-1 z-50",
+                  "absolute bottom-full left-0 mb-1 p-2 grid grid-cols-6 gap-2 z-50 rounded",
                   isDark ? "bg-[#2a2a2a] border-[#404040]" : "bg-white border-[#c0c0c0]",
                   "border-2 shadow-lg"
                 )}>
@@ -310,7 +310,7 @@ export function ChatWindow({
                         setShowEmojiPicker(false);
                         textareaRef.current?.focus();
                       }}
-                      className="w-6 h-6 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-sm"
+                      className="w-8 h-8 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 rounded text-xl"
                     >
                       {emoji}
                     </button>
