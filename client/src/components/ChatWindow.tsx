@@ -415,9 +415,9 @@ export function ChatWindow({
                       <X className="w-3 h-3" />
                     </button>
                   </div>
-                  <div className="h-[300px] overflow-y-auto p-2 grid grid-cols-2 gap-2">
+                  <div className="h-[300px] overflow-y-auto p-2 flex flex-col gap-2">
                     {isLoadingGifs ? (
-                      <div className="col-span-2 flex items-center justify-center h-full">
+                      <div className="flex items-center justify-center h-full">
                         <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
                       </div>
                     ) : gifs.length > 0 ? (
@@ -425,19 +425,19 @@ export function ChatWindow({
                         <button
                           key={gif.id}
                           onClick={() => handleGifSelect(gif)}
-                          className="rounded overflow-hidden hover:ring-2 hover:ring-primary aspect-square"
+                          className="rounded overflow-hidden hover:ring-2 hover:ring-primary flex-shrink-0"
                           data-testid={`button-gif-${gif.id}`}
                         >
                           <img
                             src={gif.preview}
                             alt="GIF"
-                            className="w-full h-full object-cover"
+                            className="w-full h-auto max-h-[120px] object-contain"
                             loading="lazy"
                           />
                         </button>
                       ))
                     ) : (
-                      <div className="col-span-2 flex items-center justify-center h-full text-muted-foreground text-xs">
+                      <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
                         {gifSearch ? "No GIFs found" : "Type to search for GIFs"}
                       </div>
                     )}
