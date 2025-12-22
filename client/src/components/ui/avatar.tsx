@@ -5,17 +5,26 @@ import * as AvatarPrimitive from "@radix-ui/react-avatar"
 
 import { cn } from "@/lib/utils"
 
+interface AvatarProps extends React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Root> {
+  isNftVerified?: boolean;
+}
+
 const Avatar = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Root>
->(({ className, ...props }, ref) => (
+  AvatarProps
+>(({ className, isNftVerified, ...props }, ref) => (
   <AvatarPrimitive.Root
     ref={ref}
-    className={cn(`
-      after:content-[''] after:block after:absolute after:inset-0 after:rounded-full after:pointer-events-none after:border after:border-black/10 dark:after:border-white/10
-      relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full`,
+    className={cn(
+      "relative flex h-10 w-10 shrink-0 overflow-hidden",
+      isNftVerified 
+        ? "after:content-[''] after:block after:absolute after:inset-0 after:pointer-events-none after:border-2 after:border-aim-blue" 
+        : "after:content-[''] after:block after:absolute after:inset-0 after:rounded-full after:pointer-events-none after:border after:border-black/10 dark:after:border-white/10 rounded-full",
       className
     )}
+    style={isNftVerified ? {
+      clipPath: "polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)"
+    } : undefined}
     {...props}
   />
 ))

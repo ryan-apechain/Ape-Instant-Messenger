@@ -126,7 +126,10 @@ export function BuddyList({
         data-testid={`buddy-item-${friend.id}`}
       >
         <div className="relative flex-shrink-0">
-          <Avatar className="w-10 h-10 md:w-8 md:h-8 border border-border">
+          <Avatar 
+            className="w-10 h-10 md:w-8 md:h-8 border border-border"
+            isNftVerified={!!friend.nftPfpContract}
+          >
             <AvatarImage src={friend.profilePicture || undefined} />
             <AvatarFallback className="text-xs md:text-[10px] bg-muted">
               {getInitials(friend.username)}
@@ -195,7 +198,10 @@ export function BuddyList({
         data-testid={`pending-request-${requester.id}`}
       >
         <div className="relative flex-shrink-0">
-          <Avatar className="w-10 h-10 md:w-8 md:h-8 border border-border">
+          <Avatar 
+            className="w-10 h-10 md:w-8 md:h-8 border border-border"
+            isNftVerified={!!requester.nftPfpContract}
+          >
             <AvatarImage src={requester.profilePicture || undefined} />
             <AvatarFallback className="text-xs md:text-[10px] bg-muted">
               {getInitials(requester.username)}
@@ -337,7 +343,10 @@ export function BuddyList({
           isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
         )}>
           <div className="relative">
-            <Avatar className="w-10 h-10 md:w-8 md:h-8 border border-border">
+            <Avatar 
+              className="w-10 h-10 md:w-8 md:h-8 border border-border"
+              isNftVerified={!!user?.nftPfpContract}
+            >
               <AvatarImage src={user?.profilePicture || undefined} />
               <AvatarFallback className="text-xs md:text-[10px] bg-muted">
                 {getInitials(user?.username)}

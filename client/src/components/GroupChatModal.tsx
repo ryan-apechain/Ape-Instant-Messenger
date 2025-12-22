@@ -175,7 +175,10 @@ export function GroupChatModal({ isOpen, onClose, onGroupCreated }: GroupChatMod
                       {isSelected && <Check className="w-3 h-3" />}
                     </div>
                     <div className="relative flex-shrink-0">
-                      <Avatar className="w-8 h-8 border border-border">
+                      <Avatar 
+                        className="w-8 h-8 border border-border"
+                        isNftVerified={!!friend.nftPfpContract}
+                      >
                         <AvatarImage src={friend.profilePicture || undefined} />
                         <AvatarFallback className="text-[10px] bg-muted">
                           {getInitials(friend.username)}

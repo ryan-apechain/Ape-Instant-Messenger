@@ -467,7 +467,11 @@ export function ChatWindow({
             <>
               <div className="flex -space-x-2">
                 {groupParticipants.slice(0, 3).map((p, i) => (
-                  <Avatar key={p.id} className="w-8 h-8 border-2 border-background">
+                  <Avatar 
+                    key={p.id} 
+                    className="w-8 h-8 border-2 border-background"
+                    isNftVerified={!!p.nftPfpContract}
+                  >
                     <AvatarImage src={p.profilePicture || undefined} />
                     <AvatarFallback className="text-[8px] bg-muted">
                       {getInitials(p.username)}
@@ -490,7 +494,10 @@ export function ChatWindow({
           ) : (
             <>
               <div className="relative">
-                <Avatar className="w-10 h-10 border border-border">
+                <Avatar 
+                  className="w-10 h-10 border border-border"
+                  isNftVerified={!!recipient?.nftPfpContract}
+                >
                   <AvatarImage src={recipient?.profilePicture || undefined} />
                   <AvatarFallback className="text-sm bg-muted">
                     {getInitials(recipient?.username)}
@@ -554,7 +561,10 @@ export function ChatWindow({
                   key={msg.id}
                   className={cn("flex gap-2 group", isOwn && "flex-row-reverse")}
                 >
-                  <Avatar className="w-6 h-6 flex-shrink-0 border border-border">
+                  <Avatar 
+                    className="w-6 h-6 flex-shrink-0 border border-border"
+                    isNftVerified={!!msg.sender?.nftPfpContract}
+                  >
                     <AvatarImage src={msg.sender?.profilePicture || undefined} />
                     <AvatarFallback className="text-[8px] bg-muted">
                       {getInitials(msg.sender?.username)}

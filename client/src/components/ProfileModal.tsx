@@ -206,7 +206,10 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
             </label>
             
             <div className="flex items-start gap-4">
-              <Avatar className="w-20 h-20 border-2 border-border shrink-0">
+              <Avatar 
+                className="w-20 h-20 border-2 border-border shrink-0"
+                isNftVerified={!!selectedNft}
+              >
                 <AvatarImage src={profilePicture || undefined} />
                 <AvatarFallback className="text-xl bg-muted">
                   {getInitials(username)}
@@ -267,7 +270,7 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                         <span className="text-xs ml-2">Loading NFTs...</span>
                       </div>
                     ) : nfts && nfts.length > 0 ? (
-                      <div className="grid grid-cols-4 gap-1 max-h-24 overflow-y-auto">
+                      <div className="grid grid-cols-4 gap-1 max-h-32 overflow-y-auto overscroll-contain">
                         {nfts.map((nft) => (
                           <button
                             key={`${nft.contractAddress}-${nft.tokenId}`}

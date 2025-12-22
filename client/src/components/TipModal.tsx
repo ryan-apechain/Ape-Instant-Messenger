@@ -120,7 +120,10 @@ export function TipModal({ isOpen, onClose, recipient, conversationId }: TipModa
         )}>
           <div className="flex items-center justify-center gap-4">
             <div className="text-center">
-              <Avatar className="w-12 h-12 mx-auto border-2 border-border">
+              <Avatar 
+                className="w-12 h-12 mx-auto border-2 border-border"
+                isNftVerified={!!user?.nftPfpContract}
+              >
                 <AvatarImage src={user?.profilePicture || undefined} />
                 <AvatarFallback className="text-sm bg-muted">
                   {getInitials(user?.username)}
@@ -132,7 +135,10 @@ export function TipModal({ isOpen, onClose, recipient, conversationId }: TipModa
             </div>
             <ArrowRight className="w-6 h-6 text-aim-yellow" />
             <div className="text-center">
-              <Avatar className="w-12 h-12 mx-auto border-2 border-aim-yellow">
+              <Avatar 
+                className="w-12 h-12 mx-auto border-2 border-aim-yellow"
+                isNftVerified={!!recipient.nftPfpContract}
+              >
                 <AvatarImage src={recipient.profilePicture || undefined} />
                 <AvatarFallback className="text-sm bg-muted">
                   {getInitials(recipient.username)}

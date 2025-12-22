@@ -122,7 +122,10 @@ export function UserSearchModal({ isOpen, onClose }: UserSearchModalProps) {
                       )}
                     >
                       <div className="relative">
-                        <Avatar className="w-10 h-10 border border-border">
+                        <Avatar 
+                          className="w-10 h-10 border border-border"
+                          isNftVerified={!!foundUser.nftPfpContract}
+                        >
                           <AvatarImage src={foundUser.profilePicture || undefined} />
                           <AvatarFallback className="text-sm bg-muted">
                             {getInitials(foundUser.username)}
