@@ -243,10 +243,7 @@ export default function Landing() {
               {testimonials.map((t, i) => (
                 <div
                   key={i}
-                  className={cn(
-                    "flex gap-3 p-4 rounded-none bg-[#002787]",
-                    i % 2 === 0 ? "" : "flex-row-reverse text-right"
-                  )}
+                  className="flex gap-3 p-4 rounded-none bg-[#002787]"
                 >
                   <div className="w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0 bg-[#001a5c]">
                     <span className="text-sm font-bold">
