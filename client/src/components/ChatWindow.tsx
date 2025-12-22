@@ -563,7 +563,7 @@ export function ChatWindow({
                   <div className="flex flex-col">
                     <div
                       className={cn(
-                        "max-w-[70%] px-3 py-2 rounded-sm relative",
+                        "max-w-[70%] min-w-[160px] px-3 py-2 rounded-sm relative",
                         isOwn
                           ? isDark
                             ? "bg-aim-blue/30 text-white"
