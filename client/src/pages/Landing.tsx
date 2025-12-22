@@ -82,7 +82,7 @@ export default function Landing() {
     <div className={cn(
       "min-h-screen",
       isDark
-        ? "bg-gradient-to-br from-[#0F2080] via-[#142B99] to-[#1835C0]"
+        ? "bg-[#002787]"
         : "bg-gradient-to-br from-[#1D3FE7] via-[#2444D9] to-[#1835C0]"
     )}>
       <header className={cn(
