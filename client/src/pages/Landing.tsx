@@ -139,9 +139,7 @@ export default function Landing() {
           <h2 className={cn(
             "text-3xl md:text-5xl font-headline font-black mb-4 tracking-tight",
             "text-white drop-shadow-lg"
-          )}>
-            Messaging, Reimagined for Web3
-          </h2>
+          )}>Messaging, Reimagined. Bring Chat Back to the Future</h2>
           <p className={cn(
             "text-lg mb-8 max-w-2xl mx-auto",
             "text-white/80"
