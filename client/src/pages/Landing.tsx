@@ -174,7 +174,7 @@ export default function Landing() {
             <div className="p-4 bg-[#002787]">
               <div className="space-y-3">
                 <div className="flex gap-2">
-                  <div className="px-3 py-2 rounded-sm max-w-[80%] bg-[#002787]">
+                  <div className={cn("px-3 py-2 rounded-sm max-w-[80%]", isDark ? "bg-[#002787]" : "bg-[#0054FA]")}>
                     <div className="text-[10px] font-bold mb-0.5">CryptoFren</div>
                     <div className="text-xs">yo check out my new NFT!</div>
                   </div>
