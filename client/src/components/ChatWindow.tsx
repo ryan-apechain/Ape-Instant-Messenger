@@ -51,8 +51,9 @@ interface FormattingState {
 
 interface PollOption {
   id: string;
-  optionText: string;
-  voteCount: number;
+  label: string;
+  votes: number;
+  votedByMe: boolean;
 }
 
 interface PollData {
@@ -61,7 +62,6 @@ interface PollData {
   allowMultiple: boolean;
   creatorId: string;
   options: PollOption[];
-  userVotes: string[];
   totalVotes: number;
 }
 
@@ -96,7 +96,7 @@ function PollMessage({ messageId, onVote, isVoting, isDark }: PollMessageProps) 
   return (
     <div 
       className={cn(
-        "space-y-2 min-w-[220px] p-3 rounded-md",
+        "space-y-2 w-full max-w-[280px] p-3 rounded-md",
         isDark ? "bg-[#1a1a1a]" : "bg-white"
       )}
     >
@@ -108,8 +108,8 @@ function PollMessage({ messageId, onVote, isVoting, isDark }: PollMessageProps) 
       </div>
       <div className="space-y-2">
         {pollData.options.map((option) => {
-          const percentage = totalVotes > 0 ? Math.round((option.voteCount / totalVotes) * 100) : 0;
-          const isVoted = pollData.userVotes?.includes(option.id);
+          const percentage = totalVotes > 0 ? Math.round((option.votes / totalVotes) * 100) : 0;
+          const isVoted = option.votedByMe;
           
           return (
             <button
@@ -138,7 +138,7 @@ function PollMessage({ messageId, onVote, isVoting, isDark }: PollMessageProps) 
                   isDark ? "text-white" : "text-gray-900",
                   isVoted && "text-aim-blue"
                 )}>
-                  {option.optionText}
+                  {option.label}
                 </span>
                 <span className={cn(
                   "text-xs font-semibold",
