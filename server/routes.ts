@@ -967,6 +967,98 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Poll routes
+  app.post("/api/polls", authMiddleware, async (req, res) => {
+    try {
+      const { conversationId, question, allowMultiple } = req.body;
+      let { options } = req.body;
+      
+      // Filter and validate options - only keep non-empty, trimmed values
+      options = (options || []).map((o: string) => o?.trim()).filter((o: string) => o);
+      
+      if (!conversationId || !question?.trim()) {
+        return res.status(400).json({ error: "Conversation ID and question are required" });
+      }
+      
+      if (!Array.isArray(options) || options.length < 2) {
+        return res.status(400).json({ error: "At least 2 non-empty options required" });
+      }
+
+      const isMember = await isConversationMember(req.authSession!.userId, conversationId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+      
+      // Check if this is a group conversation - polls only allowed in group chats
+      const conversation = await storage.getConversation(conversationId);
+      if (!conversation || !conversation.isGroup) {
+        return res.status(400).json({ error: "Polls are only allowed in group conversations" });
+      }
+
+      // Create a message for the poll
+      const message = await storage.createMessage({
+        conversationId,
+        senderId: req.authSession!.userId,
+        content: `[poll] ${question}`,
+        messageType: "poll",
+      });
+
+      // Create the poll
+      const poll = await storage.createPoll({
+        messageId: message.id,
+        question,
+        allowMultiple: allowMultiple || false,
+      }, options);
+
+      // Notify participants via WebSocket
+      const convWithDetails = await storage.getConversationWithDetails(conversationId);
+      convWithDetails?.participants?.forEach((p: any) => {
+        const client = clients.get(p.userId);
+        if (client && client.ws.readyState === WebSocket.OPEN) {
+          client.ws.send(JSON.stringify({
+            type: "poll_created",
+            data: { conversationId, messageId: message.id, pollId: poll.id },
+          }));
+        }
+      });
+
+      const pollWithDetails = await storage.getPollWithDetails(message.id, req.authSession!.userId);
+      return res.json({ message, poll: pollWithDetails });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/messages/:messageId/poll", authMiddleware, async (req, res) => {
+    try {
+      const poll = await storage.getPollWithDetails(req.params.messageId, req.authSession!.userId);
+      if (!poll) {
+        return res.status(404).json({ error: "Poll not found" });
+      }
+      return res.json(poll);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/polls/:optionId/vote", authMiddleware, async (req, res) => {
+    try {
+      const vote = await storage.votePoll(req.params.optionId, req.authSession!.userId);
+      return res.json(vote);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/polls/:optionId/vote", authMiddleware, async (req, res) => {
+    try {
+      await storage.removeVote(req.params.optionId, req.authSession!.userId);
+      return res.json({ success: true });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   // Background cleanup for expired ephemeral messages (runs every 30 seconds)
   setInterval(async () => {
     try {

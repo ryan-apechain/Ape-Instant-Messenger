@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2 } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -49,6 +49,97 @@ interface FormattingState {
   color: string;
 }
 
+interface PollOption {
+  id: string;
+  optionText: string;
+  voteCount: number;
+}
+
+interface PollData {
+  id: string;
+  question: string;
+  allowMultiple: boolean;
+  creatorId: string;
+  options: PollOption[];
+  userVotes: string[];
+  totalVotes: number;
+}
+
+interface PollMessageProps {
+  messageId: string;
+  onVote: (optionId: string) => void;
+  isVoting: boolean;
+  isDark: boolean;
+}
+
+function PollMessage({ messageId, onVote, isVoting, isDark }: PollMessageProps) {
+  const { data: pollData, isLoading } = useQuery<PollData>({
+    queryKey: [`/api/messages/${messageId}/poll`],
+    enabled: !!messageId,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="w-4 h-4 animate-spin" />
+        Loading poll...
+      </div>
+    );
+  }
+
+  if (!pollData) {
+    return <div className="text-sm text-muted-foreground">Poll not found</div>;
+  }
+
+  const totalVotes = pollData.totalVotes || 0;
+
+  return (
+    <div className="space-y-2 min-w-[200px]">
+      <div className="flex items-center gap-2">
+        <BarChart3 className="w-4 h-4" />
+        <span className="font-bold text-sm">{pollData.question}</span>
+      </div>
+      <div className="space-y-1.5">
+        {pollData.options.map((option) => {
+          const percentage = totalVotes > 0 ? Math.round((option.voteCount / totalVotes) * 100) : 0;
+          const isVoted = pollData.userVotes?.includes(option.id);
+          
+          return (
+            <button
+              key={option.id}
+              onClick={() => !isVoted && onVote(option.id)}
+              disabled={isVoting}
+              className={cn(
+                "w-full text-left px-2 py-1.5 rounded text-sm relative overflow-hidden border transition-colors",
+                isDark 
+                  ? "border-[#404040] hover:border-[#606060]" 
+                  : "border-[#c0c0c0] hover:border-[#a0a0a0]",
+                isVoted && "border-aim-blue"
+              )}
+              data-testid={`button-vote-option-${option.id}`}
+            >
+              <div 
+                className={cn(
+                  "absolute inset-y-0 left-0 transition-all",
+                  isVoted ? "bg-aim-blue/30" : "bg-muted/50"
+                )}
+                style={{ width: `${percentage}%` }}
+              />
+              <div className="relative flex items-center justify-between gap-2">
+                <span className={isVoted ? "font-medium" : ""}>{option.optionText}</span>
+                <span className="text-xs text-muted-foreground">{percentage}%</span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {totalVotes} vote{totalVotes !== 1 ? "s" : ""}
+      </div>
+    </div>
+  );
+}
+
 export function ChatWindow({
   recipient,
   conversation,
@@ -79,6 +170,9 @@ export function ChatWindow({
   const [typingUsers, setTypingUsers] = useState<Map<string, { username: string; timestamp: number }>>(new Map());
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastTypingSentRef = useRef<number>(0);
+  const [showPollModal, setShowPollModal] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState(["", ""]);
 
   const EPHEMERAL_DURATIONS = [
     { label: "30s", value: 30000 },
@@ -200,6 +294,40 @@ export function ChatWindow({
       // Invalidate specific messages query
       queryClient.invalidateQueries({ 
         queryKey: ["/api/conversations", data.conversationId, "messages"] 
+      });
+    },
+  });
+
+  const createPollMutation = useMutation({
+    mutationFn: async (params: { question: string; options: string[] }) => {
+      const res = await apiRequest("POST", "/api/polls", {
+        conversationId: conversation?.id,
+        question: params.question,
+        options: params.options.filter(o => o.trim()),
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      setShowPollModal(false);
+      setPollQuestion("");
+      setPollOptions(["", ""]);
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations", conversation?.id, "messages"] });
+    },
+  });
+
+  const votePollMutation = useMutation({
+    mutationFn: async (optionId: string) => {
+      const res = await apiRequest("POST", `/api/polls/${optionId}/vote`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations", conversation?.id, "messages"] });
+      // Invalidate all poll queries to refresh vote counts using predicate
+      queryClient.invalidateQueries({
+        predicate: (query) => {
+          const key = query.queryKey[0];
+          return typeof key === "string" && key.includes("/api/messages/") && key.includes("/poll");
+        }
       });
     },
   });
@@ -608,6 +736,14 @@ export function ChatWindow({
               </div>
               <RetroButton
                 size="sm"
+                onClick={() => setShowPollModal(true)}
+                title="Create a poll"
+                data-testid="button-create-poll"
+              >
+                <BarChart3 className="w-3 h-3" />
+              </RetroButton>
+              <RetroButton
+                size="sm"
                 onClick={() => setShowThemeSettings(true)}
                 title="Chat theme settings"
                 data-testid="button-group-chat-settings"
@@ -729,7 +865,16 @@ export function ChatWindow({
                           </span>
                         )}
                       </div>
-                      {formatMessageContent(msg.content, msg.formatting)}
+                      {msg.messageType === "poll" || msg.content?.startsWith("[poll]") ? (
+                        <PollMessage
+                          messageId={msg.id}
+                          onVote={(optionId) => votePollMutation.mutate(optionId)}
+                          isVoting={votePollMutation.isPending}
+                          isDark={isDark}
+                        />
+                      ) : (
+                        formatMessageContent(msg.content, msg.formatting)
+                      )}
                       {msg.tips && msg.tips.length > 0 && (
                         <div className="mt-1 flex items-center gap-1 text-[10px] text-aim-yellow">
                           <Coins className="w-3 h-3" />
@@ -1125,6 +1270,127 @@ export function ChatWindow({
         onClose={() => setShowThemeSettings(false)}
         conversationId={conversation?.id}
       />
+
+      {/* Poll Creation Modal */}
+      {showPollModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className={cn(
+            "w-[400px] max-w-[90vw] rounded-md border-2 shadow-lg",
+            isDark 
+              ? "bg-[#1a1a1a] border-[#404040]" 
+              : "bg-[#ececec] border-[#c0c0c0]"
+          )}>
+            <div className={cn(
+              "flex items-center justify-between px-3 py-2 border-b",
+              isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
+            )}>
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4" />
+                <span className="text-sm font-bold">Create Poll</span>
+              </div>
+              <RetroButton
+                size="icon"
+                variant="ghost"
+                onClick={() => setShowPollModal(false)}
+                data-testid="button-close-poll-modal"
+              >
+                <X className="w-4 h-4" />
+              </RetroButton>
+            </div>
+            <div className="p-4 space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-1 block">Question</label>
+                <input
+                  type="text"
+                  value={pollQuestion}
+                  onChange={(e) => setPollQuestion(e.target.value)}
+                  placeholder="What do you want to ask?"
+                  className={cn(
+                    "w-full px-3 py-2 text-sm rounded border",
+                    isDark 
+                      ? "bg-[#2a2a2a] border-[#404040] text-white placeholder:text-gray-400" 
+                      : "bg-white border-[#c0c0c0] text-black placeholder:text-gray-500"
+                  )}
+                  data-testid="input-poll-question"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Options</label>
+                <div className="space-y-2">
+                  {pollOptions.map((option, index) => (
+                    <div key={index} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={option}
+                        onChange={(e) => {
+                          const newOptions = [...pollOptions];
+                          newOptions[index] = e.target.value;
+                          setPollOptions(newOptions);
+                        }}
+                        placeholder={`Option ${index + 1}`}
+                        className={cn(
+                          "flex-1 px-3 py-2 text-sm rounded border",
+                          isDark 
+                            ? "bg-[#2a2a2a] border-[#404040] text-white placeholder:text-gray-400" 
+                            : "bg-white border-[#c0c0c0] text-black placeholder:text-gray-500"
+                        )}
+                        data-testid={`input-poll-option-${index}`}
+                      />
+                      {pollOptions.length > 2 && (
+                        <RetroButton
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => {
+                            const newOptions = pollOptions.filter((_, i) => i !== index);
+                            setPollOptions(newOptions);
+                          }}
+                          data-testid={`button-remove-option-${index}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </RetroButton>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {pollOptions.length < 5 && (
+                  <RetroButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setPollOptions([...pollOptions, ""])}
+                    className="mt-2"
+                    data-testid="button-add-poll-option"
+                  >
+                    <Plus className="w-3 h-3 mr-1" />
+                    Add Option
+                  </RetroButton>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <RetroButton
+                  variant="ghost"
+                  onClick={() => setShowPollModal(false)}
+                  data-testid="button-cancel-poll"
+                >
+                  Cancel
+                </RetroButton>
+                <RetroButton
+                  variant="primary"
+                  onClick={() => {
+                    const validOptions = pollOptions.filter(o => o.trim());
+                    if (pollQuestion.trim() && validOptions.length >= 2) {
+                      createPollMutation.mutate({ question: pollQuestion, options: pollOptions });
+                    }
+                  }}
+                  disabled={!pollQuestion.trim() || pollOptions.filter(o => o.trim()).length < 2 || createPollMutation.isPending}
+                  data-testid="button-submit-poll"
+                >
+                  {createPollMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Create Poll"}
+                </RetroButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </RetroWindow>
   );
 }
