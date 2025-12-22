@@ -130,7 +130,7 @@ export default function Landing() {
           <div className="mb-8 flex justify-center">
             <div className={cn(
               "relative p-6 rounded-none",
-              isDark ? "bg-[#1a1a1a]/50" : "bg-white/20"
+              isDark ? "bg-[#000000]" : "bg-white/20"
             )}>
               <ApeIcon size="xl" className="mx-auto" />
               <div className="absolute -bottom-2 -right-2">
@@ -200,7 +200,7 @@ export default function Landing() {
 
         <section id="features" className={cn(
           "py-16",
-          isDark ? "bg-[#1a1a1a]/50" : "bg-white/10"
+          isDark ? "bg-[#000000]" : "bg-white/10"
         )}>
           <div className="max-w-4xl mx-auto px-4">
             <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
@@ -265,7 +265,7 @@ export default function Landing() {
 
         <section className={cn(
           "py-16",
-          isDark ? "bg-[#1a1a1a]/50" : "bg-white/10"
+          isDark ? "bg-[#000000]" : "bg-white/10"
         )}>
           <div className="max-w-4xl mx-auto px-4 text-center">
             <h3 className="text-2xl font-bold text-white mb-4">
