@@ -174,7 +174,7 @@ export default function Landing() {
             <div className="p-4 bg-[#002787]">
               <div className="space-y-3">
                 <div className="flex gap-2">
-                  <div className={cn("px-3 py-2 rounded-sm max-w-[80%]", isDark ? "bg-[#002787]" : "bg-[#0054FA]")}>
+                  <div className="px-3 py-2 rounded-sm max-w-[80%] bg-[#E2F0FF] text-black">
                     <div className="text-[10px] font-bold mb-0.5">CryptoFren</div>
                     <div className="text-xs">yo check out my new NFT!</div>
                   </div>
@@ -236,19 +236,19 @@ export default function Landing() {
               {testimonials.map((t, i) => (
                 <div
                   key={i}
-                  className="flex gap-3 p-4 rounded-none bg-[#002787]"
+                  className="flex gap-3 p-4 rounded-none bg-[#E2F0FF] text-black"
                 >
-                  <div className={cn("w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0", isDark ? "bg-[#000000]" : "bg-[#E2F0FF]")}>
+                  <div className="w-10 h-10 rounded-none flex items-center justify-center flex-shrink-0 bg-[#002787] text-white">
                     <span className="text-sm font-bold">
                       {t.username.slice(0, 2).toUpperCase()}
                     </span>
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="text-xs font-bold text-white">{t.username}</span>
-                      <span className="text-[10px] text-white/50">{t.time}</span>
+                      <span className="text-xs font-bold text-black">{t.username}</span>
+                      <span className="text-[10px] text-black/50">{t.time}</span>
                     </div>
-                    <p className="text-xs text-white/80">{t.message}</p>
+                    <p className="text-xs text-black/80">{t.message}</p>
                   </div>
                 </div>
               ))}
