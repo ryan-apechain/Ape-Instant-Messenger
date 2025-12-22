@@ -585,7 +585,19 @@ export function ChatWindow({
                       {msg.tips && msg.tips.length > 0 && (
                         <div className="mt-1 flex items-center gap-1 text-[10px] text-aim-yellow">
                           <Coins className="w-3 h-3" />
-                          <span>Tip attached</span>
+                          {msg.tips[0].txHash ? (
+                            <a 
+                              href={`https://apescan.io/tx/${msg.tips[0].txHash}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline hover:text-yellow-300"
+                              data-testid={`link-tip-tx-${msg.id}`}
+                            >
+                              Tip attached
+                            </a>
+                          ) : (
+                            <span>Tip attached</span>
+                          )}
                         </div>
                       )}
                       {/* Read receipt indicator for own messages */}
