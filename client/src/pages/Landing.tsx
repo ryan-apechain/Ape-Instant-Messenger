@@ -83,7 +83,7 @@ export default function Landing() {
       "min-h-screen",
       isDark
         ? "bg-[#002787]"
-        : "bg-gradient-to-br from-[#1D3FE7] via-[#2444D9] to-[#1835C0]"
+        : "bg-[#0054FA]"
     )}>
       <header className={cn(
         "fixed top-0 left-0 right-0 z-50 border-b-2",
