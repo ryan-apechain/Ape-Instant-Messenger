@@ -764,7 +764,7 @@ export function ChatWindow({
                 <Smile className="w-4 h-4 md:w-3 md:h-3" />
               </RetroButton>
               {showEmojiPicker && (
-                <div className="absolute bottom-full right-0 md:left-0 md:right-auto mb-1 z-50">
+                <div className="fixed md:absolute inset-x-0 md:inset-x-auto bottom-32 md:bottom-full left-1/2 md:left-0 -translate-x-1/2 md:translate-x-0 md:right-auto mb-1 z-50 flex justify-center md:block">
                   <Picker
                     data={data}
                     onEmojiSelect={handleEmojiSelect}
@@ -792,7 +792,7 @@ export function ChatWindow({
               </RetroButton>
               {showGifPicker && (
                 <div className={cn(
-                  "absolute bottom-full right-0 md:left-0 md:right-auto mb-1 z-50 rounded w-[280px] md:w-[320px]",
+                  "fixed md:absolute inset-x-0 md:inset-x-auto bottom-32 md:bottom-full left-1/2 md:left-0 -translate-x-1/2 md:translate-x-0 md:right-auto mb-1 z-50 rounded w-[280px] md:w-[320px] mx-auto md:mx-0",
                   isDark ? "bg-[#2a2a2a] border-[#404040]" : "bg-white border-[#c0c0c0]",
                   "border-2 shadow-lg"
                 )}>
