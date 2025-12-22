@@ -199,7 +199,7 @@ export default function Landing() {
           isDark ? "bg-[#000000]" : "bg-[#E2F0FF]"
         )}>
           <div className="max-w-4xl mx-auto px-4">
-            <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
+            <h3 className={cn("text-2xl md:text-3xl font-headline font-bold text-center mb-12 tracking-tight", isDark ? "text-white" : "text-[#000000]")}>
               Everything You Loved, Plus Web3
             </h3>
             <div className="grid md:grid-cols-2 gap-6">
@@ -261,10 +261,10 @@ export default function Landing() {
           isDark ? "bg-[#000000]" : "bg-[#E2F0FF]"
         )}>
           <div className="max-w-4xl mx-auto px-4 text-center">
-            <h3 className="text-2xl md:text-3xl font-headline font-bold text-center text-white mb-12 tracking-tight">
+            <h3 className={cn("text-2xl md:text-3xl font-headline font-bold text-center mb-12 tracking-tight", isDark ? "text-white" : "text-[#000000]")}>
               For Developers
             </h3>
-            <p className="text-lg text-white/80 mb-8 max-w-2xl mx-auto">
+            <p className={cn("text-lg mb-8 max-w-2xl mx-auto", isDark ? "text-white/80" : "text-[#000000]/80")}>
               Integrate Ape IM into your ApeChain dApp with our simple SDK. 
               Add native chat to your application in minutes.
             </p>
@@ -289,19 +289,19 @@ export default function Landing() {
         <div className="max-w-4xl mx-auto px-4 text-center">
           <div className="flex items-center justify-center gap-2 mb-4">
             <ApeIcon size="sm" />
-            <span className="text-xs font-bold text-white">Ape Instant Messenger</span>
+            <span className={cn("text-xs font-bold", isDark ? "text-white" : "text-[#000000]")}>Ape Instant Messenger</span>
           </div>
-          <p className="text-[10px] text-white/60">
+          <p className={cn("text-[10px]", isDark ? "text-white/60" : "text-[#000000]/60")}>
             Built on ApeChain with Web3 Identity
           </p>
           <div className="flex items-center justify-center gap-4 mt-4">
-            <a href="#" className="text-[10px] text-white/60 hover:text-white underline">
+            <a href="#" className={cn("text-[10px] underline", isDark ? "text-white/60 hover:text-white" : "text-[#000000]/60 hover:text-[#000000]")}>
               Terms of Service
             </a>
-            <a href="#" className="text-[10px] text-white/60 hover:text-white underline">
+            <a href="#" className={cn("text-[10px] underline", isDark ? "text-white/60 hover:text-white" : "text-[#000000]/60 hover:text-[#000000]")}>
               Privacy Policy
             </a>
-            <a href="/docs" className="text-[10px] text-white/60 hover:text-white underline">
+            <a href="/docs" className={cn("text-[10px] underline", isDark ? "text-white/60 hover:text-white" : "text-[#000000]/60 hover:text-[#000000]")}>
               API Documentation
             </a>
           </div>
