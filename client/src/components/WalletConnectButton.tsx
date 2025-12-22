@@ -55,7 +55,7 @@ export function WalletConnectButton({ className, size = "sm", testIdSuffix }: Wa
       data-testid={testIdSuffix ? `button-connect-wallet-${testIdSuffix}` : "button-connect-wallet"}
     >
       <Wallet className="w-3 h-3" />
-      {isPending ? "Connecting..." : "Connect Wallet"}
+      {isPending ? "Signing in..." : "Sign in to Chat"}
     </RetroButton>
   );
 }
