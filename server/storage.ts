@@ -397,27 +397,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async addReaction(reaction: InsertReaction): Promise<Reaction> {
-    // Use upsert to handle duplicate reactions gracefully
+    // Check if reaction already exists first (toggle behavior)
+    const [existing] = await db
+      .select()
+      .from(reactions)
+      .where(
+        and(
+          eq(reactions.messageId, reaction.messageId),
+          eq(reactions.userId, reaction.userId),
+          eq(reactions.emoji, reaction.emoji)
+        )
+      );
+    
+    if (existing) {
+      return existing;
+    }
+
+    // Insert new reaction
     const [created] = await db
       .insert(reactions)
       .values(reaction)
-      .onConflictDoNothing()
       .returning();
     
-    // If no reaction was created (already exists), fetch the existing one
-    if (!created) {
-      const [existing] = await db
-        .select()
-        .from(reactions)
-        .where(
-          and(
-            eq(reactions.messageId, reaction.messageId),
-            eq(reactions.userId, reaction.userId),
-            eq(reactions.emoji, reaction.emoji)
-          )
-        );
-      return existing;
-    }
     return created;
   }
 

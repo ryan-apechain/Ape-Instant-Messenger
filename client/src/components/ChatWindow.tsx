@@ -58,6 +58,7 @@ export function ChatWindow({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gifSearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const [reactionPickerElement, setReactionPickerElement] = useState<HTMLDivElement | null>(null);
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
@@ -351,6 +352,7 @@ export function ChatWindow({
   // Handle reaction selection
   const handleReactionSelect = async (emoji: any, messageId: string) => {
     setReactionPickerMessageId(null);
+    setReactionPickerElement(null);
     try {
       const sessionToken = localStorage.getItem("ape_im_session_token");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -404,6 +406,28 @@ export function ChatWindow({
       searchGifs("trending");
     }
   }, [showGifPicker]);
+
+  // Handle click outside reaction picker to close it
+  useEffect(() => {
+    if (!reactionPickerMessageId || !reactionPickerElement) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (reactionPickerElement && !reactionPickerElement.contains(e.target as Node)) {
+        setReactionPickerMessageId(null);
+        setReactionPickerElement(null);
+      }
+    };
+
+    // Delay to avoid immediate closure when opening
+    const timer = setTimeout(() => {
+      document.addEventListener("click", handleClickOutside);
+    }, 100);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("click", handleClickOutside);
+    };
+  }, [reactionPickerMessageId, reactionPickerElement]);
 
   if (!recipient) {
     return (
@@ -562,11 +586,13 @@ export function ChatWindow({
                       {/* Reaction picker */}
                       {reactionPickerMessageId === msg.id && (
                         <div 
+                          ref={(el) => setReactionPickerElement(el)}
                           className={cn(
                             "absolute z-50",
                             isOwn ? "right-0" : "left-0",
                             "bottom-full mb-1"
                           )}
+                          onClick={(e) => e.stopPropagation()}
                         >
                           <Picker
                             data={data}
@@ -577,7 +603,6 @@ export function ChatWindow({
                             set="native"
                             perLine={8}
                             maxFrequentRows={2}
-                            onClickOutside={() => setReactionPickerMessageId(null)}
                           />
                         </div>
                       )}
