@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Camera, X, Check, Twitter, Send as Telegram, Mail, Upload, Loader2, Image as ImageIcon } from "lucide-react";
+import { Camera, X, Check, Twitter, Send as Telegram, Mail, Upload, Loader2, Image as ImageIcon, Eye, EyeOff } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -59,6 +59,7 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   const [profilePicture, setProfilePicture] = useState(user?.profilePicture || "");
   const [selectedNft, setSelectedNft] = useState<NFTAsset | null>(null);
   const [pfpTab, setPfpTab] = useState<string>("upload");
+  const [readReceiptsEnabled, setReadReceiptsEnabled] = useState(user?.readReceiptsEnabled !== false);
 
   const { uploadFile, isUploading } = useUpload({
     onSuccess: (response) => {
@@ -126,6 +127,7 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
         awayMessage,
         status,
         profilePicture,
+        readReceiptsEnabled,
         isProfileComplete: true,
       };
 
@@ -409,6 +411,43 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                 placeholder="@username"
                 data-testid="input-telegram"
               />
+            </div>
+
+            {/* Privacy Settings */}
+            <div className={cn(
+              "p-3 border-2 space-y-2",
+              isDark ? "bg-[#1a3a4a] border-aim-blue/50" : "bg-aim-lightBlue border-aim-blue/30"
+            )}>
+              <div className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                {readReceiptsEnabled ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                Privacy Settings
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex-1">
+                  <div className="text-xs font-medium">Read Receipts</div>
+                  <div className="text-[9px] text-muted-foreground">
+                    Let others know when you've read their messages
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReadReceiptsEnabled(!readReceiptsEnabled)}
+                  className={cn(
+                    "w-10 h-5 rounded-full transition-colors relative shrink-0",
+                    readReceiptsEnabled 
+                      ? "bg-aim-blue" 
+                      : isDark ? "bg-[#404040]" : "bg-[#c0c0c0]"
+                  )}
+                  data-testid="toggle-read-receipts"
+                >
+                  <div
+                    className={cn(
+                      "absolute w-4 h-4 rounded-full bg-white top-0.5 transition-transform shadow-sm",
+                      readReceiptsEnabled ? "translate-x-5" : "translate-x-0.5"
+                    )}
+                  />
+                </button>
+              </div>
             </div>
 
             <div className={cn(
