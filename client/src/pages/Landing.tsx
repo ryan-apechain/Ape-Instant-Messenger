@@ -159,6 +159,7 @@ export default function Landing() {
             <RetroButton
               variant="default"
               size="lg"
+              className="bg-[#000000] hover:bg-[#000000]/90 border-[#333333]"
               onClick={() => {
                 const featuresSection = document.getElementById("features");
                 featuresSection?.scrollIntoView({ behavior: "smooth" });
