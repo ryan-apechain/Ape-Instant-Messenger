@@ -12,15 +12,19 @@ import { ApeIcon } from "@/components/retro/AIMIcon";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useWebSocket } from "@/hooks/use-websocket";
 import { cn } from "@/lib/utils";
 import type { User, ConversationWithDetails } from "@shared/schema";
 import { Code, HelpCircle, Users, MessageSquare } from "lucide-react";
 
 export default function Messenger() {
   const [, navigate] = useLocation();
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, sessionToken } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  
+  // Connect to WebSocket for real-time updates (uses sessionToken from AuthContext)
+  const { isConnected: wsConnected } = useWebSocket(sessionToken);
 
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [selectedConversation, setSelectedConversation] = useState<ConversationWithDetails | null>(null);
@@ -61,7 +65,7 @@ export default function Messenger() {
   const { data: conversations = [] } = useQuery<ConversationWithDetails[]>({
     queryKey: ["/api/conversations"],
     enabled: !!user,
-    refetchInterval: 5000,
+    refetchInterval: wsConnected ? 30000 : 5000, // Longer polling when WebSocket is connected
   });
 
   // Sync selectedConversation when conversations update (e.g., after creating a new one)

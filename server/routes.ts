@@ -419,6 +419,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       const friend = await storage.addFriend(req.authSession!.userId, friendId);
+      
+      // Notify the recipient of the friend request via WebSocket
+      const recipientClient = clients.get(friendId);
+      if (recipientClient && recipientClient.ws.readyState === WebSocket.OPEN) {
+        const sender = await storage.getUser(req.authSession!.userId);
+        recipientClient.ws.send(JSON.stringify({
+          type: "friend_request",
+          data: { from: sender, friendshipId: friend.id },
+        }));
+      }
+      
       return res.json(friend);
     } catch (error: any) {
       return res.status(400).json({ error: error.message });
@@ -428,6 +439,19 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/friends/:id/accept", authMiddleware, async (req, res) => {
     try {
       const friend = await storage.acceptFriend(req.authSession!.userId, req.params.id);
+      
+      if (friend) {
+        // Notify the original requester that their request was accepted
+        const requesterClient = clients.get(req.params.id);
+        if (requesterClient && requesterClient.ws.readyState === WebSocket.OPEN) {
+          const accepter = await storage.getUser(req.authSession!.userId);
+          requesterClient.ws.send(JSON.stringify({
+            type: "friend_accepted",
+            data: { by: accepter, friendshipId: friend.id },
+          }));
+        }
+      }
+      
       return res.json(friend);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
@@ -437,6 +461,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.delete("/api/friends/:id", authMiddleware, async (req, res) => {
     try {
       await storage.removeFriend(req.authSession!.userId, req.params.id);
+      
+      // Notify the friend that they were removed
+      const friendClient = clients.get(req.params.id);
+      if (friendClient && friendClient.ws.readyState === WebSocket.OPEN) {
+        friendClient.ws.send(JSON.stringify({
+          type: "friend_removed",
+          data: { by: req.authSession!.userId },
+        }));
+      }
+      
       return res.json({ success: true });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
