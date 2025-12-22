@@ -212,10 +212,16 @@ export default function Messenger() {
         )}>
           <BuddyList
             onSelectUser={handleSelectUser}
+            onSelectGroupChat={(conversation) => {
+              setSelectedUser(null);
+              setSelectedConversation(conversation);
+              setMobileView('chat');
+            }}
             onOpenProfile={() => setShowProfileModal(true)}
             onOpenUserSearch={() => setShowUserSearch(true)}
             onOpenGroupChat={() => setShowGroupChatModal(true)}
             selectedUserId={selectedUser?.id}
+            selectedConversationId={selectedConversation?.id}
           />
         </div>
 

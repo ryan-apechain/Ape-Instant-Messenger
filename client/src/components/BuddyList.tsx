@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, UserPlus, Users, Search, Settings, LogOut, Check, X, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight, UserPlus, Users, Search, Settings, LogOut, Check, X, Sparkles, MessageCircle } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -11,7 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { FriendWithUser, FriendCategory, User, Friend } from "@shared/schema";
+import type { FriendWithUser, FriendCategory, User, Friend, ConversationWithDetails } from "@shared/schema";
 
 interface PendingFriendRequest extends Friend {
   requester: User;
@@ -19,10 +19,12 @@ interface PendingFriendRequest extends Friend {
 
 interface BuddyListProps {
   onSelectUser: (user: User) => void;
+  onSelectGroupChat?: (conversation: ConversationWithDetails) => void;
   onOpenProfile: () => void;
   onOpenUserSearch: () => void;
   onOpenGroupChat: () => void;
   selectedUserId?: string;
+  selectedConversationId?: string;
 }
 
 interface CategoryGroup {
@@ -33,17 +35,19 @@ interface CategoryGroup {
 
 export function BuddyList({
   onSelectUser,
+  onSelectGroupChat,
   onOpenProfile,
   onOpenUserSearch,
   onOpenGroupChat,
   selectedUserId,
+  selectedConversationId,
 }: BuddyListProps) {
   const { user, logout } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
-    new Set(["online", "offline", "uncategorized", "pending", "suggested"])
+    new Set(["online", "offline", "uncategorized", "pending", "suggested", "groups"])
   );
 
   const { data: friendsData } = useQuery<{ friends: FriendWithUser[]; categories: FriendCategory[] }>({
@@ -62,6 +66,15 @@ export function BuddyList({
     enabled: !!user,
     refetchInterval: 60000, // Refresh every minute
   });
+
+  const { data: conversations = [] } = useQuery<ConversationWithDetails[]>({
+    queryKey: ["/api/conversations"],
+    enabled: !!user,
+    refetchInterval: 30000,
+  });
+
+  // Filter to only group conversations
+  const groupConversations = conversations.filter(c => c.isGroup);
 
   const addFriendMutation = useMutation({
     mutationFn: async (friendId: string) => {
@@ -327,6 +340,84 @@ export function BuddyList({
     );
   };
 
+  const renderGroupChats = () => {
+    if (groupConversations.length === 0) return null;
+
+    const isExpanded = expandedCategories.has("groups");
+
+    return (
+      <div className="mb-1">
+        <button
+          onClick={() => toggleCategory("groups")}
+          className={cn(
+            "w-full flex items-center gap-1 px-2 md:px-2 px-3 py-2 md:py-1 text-left font-bold text-sm md:text-xs",
+            isDark ? "text-blue-400" : "text-blue-600"
+          )}
+          data-testid="category-toggle-groups"
+        >
+          {isExpanded ? (
+            <ChevronDown className="w-4 h-4 md:w-3 md:h-3" />
+          ) : (
+            <ChevronRight className="w-4 h-4 md:w-3 md:h-3" />
+          )}
+          <MessageCircle className="w-4 h-4 md:w-3 md:h-3" />
+          <span>Group Chats</span>
+          <span className="text-muted-foreground">({groupConversations.length})</span>
+        </button>
+        {isExpanded && (
+          <div className="ml-2">
+            {groupConversations.map((conv) => {
+              const otherParticipants = conv.participants
+                .filter(p => p.userId !== user?.id)
+                .map(p => p.user);
+              const title = conv.name || otherParticipants.map(u => u.username).join(", ");
+              const isSelected = selectedConversationId === conv.id;
+
+              return (
+                <button
+                  key={conv.id}
+                  onClick={() => onSelectGroupChat?.(conv)}
+                  className={cn(
+                    "w-full flex items-center gap-2 px-3 md:px-2 py-3 md:py-1.5 rounded-sm transition-colors",
+                    isSelected
+                      ? isDark ? "bg-[#3a3a3a]" : "bg-[#d0d0d0]"
+                      : isDark ? "hover:bg-[#2a2a2a]" : "hover:bg-[#e8e8e8]"
+                  )}
+                  data-testid={`button-group-${conv.id}`}
+                >
+                  <div className="flex -space-x-1">
+                    {otherParticipants.slice(0, 2).map((p) => (
+                      <Avatar 
+                        key={p.id}
+                        className="w-6 h-6 border border-background"
+                      >
+                        <AvatarImage src={p.profilePicture || undefined} />
+                        <AvatarFallback className="text-[8px] bg-muted">
+                          {getInitials(p.username)}
+                        </AvatarFallback>
+                      </Avatar>
+                    ))}
+                    {otherParticipants.length > 2 && (
+                      <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center text-[8px] border border-background">
+                        +{otherParticipants.length - 2}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0 text-left">
+                    <div className="text-sm md:text-xs font-medium truncate">{title}</div>
+                    <div className="text-xs md:text-[10px] text-muted-foreground">
+                      {otherParticipants.length + 1} members
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderSuggestedBuddies = () => {
     if (suggestedBuddies.length === 0) return null;
 
@@ -426,6 +517,7 @@ export function BuddyList({
           isDark ? "bg-[#1a1a1a]" : "bg-white"
         )}>
           {renderPendingRequests()}
+          {renderGroupChats()}
           {renderCategory("Online", "online", onlineFriends)}
           {renderCategory("Offline", "offline", offlineFriends)}
           {renderSuggestedBuddies()}
