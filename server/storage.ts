@@ -724,6 +724,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Suggested Buddies - based on mutual friends, active chatters, and overlap
+  // Default featured users to always show when no other suggestions available
+  private static readonly DEFAULT_SUGGESTED_USERNAMES = ["ryancsmith2222", "Kingpickle", "Waabam"];
+
   async getSuggestedBuddies(userId: string, limit = 10): Promise<User[]> {
     // Get user's existing friends
     const existingFriends = await db
@@ -735,21 +738,26 @@ export class DatabaseStorage implements IStorage {
     existingFriendIds.push(userId); // Exclude self
 
     // Find mutual friends (friends of friends)
-    const mutualFriendsSuggestions = await db.execute(sql`
-      SELECT DISTINCT u.*, COUNT(*) as mutual_count
-      FROM users u
-      JOIN friends f1 ON u.id = f1.user_id
-      JOIN friends f2 ON f1.friend_id = f2.friend_id
-      WHERE f2.user_id = ${userId}
-      AND f1.status = 'accepted'
-      AND f2.status = 'accepted'
-      AND u.id != ${userId}
-      AND u.id NOT IN (${sql.join(existingFriendIds, sql`, `)})
-      AND u.is_profile_complete = true
-      GROUP BY u.id
-      ORDER BY mutual_count DESC
-      LIMIT ${limit}
-    `);
+    let mutualFriendsSuggestions: any = { rows: [] };
+    try {
+      mutualFriendsSuggestions = await db.execute(sql`
+        SELECT DISTINCT u.*, COUNT(*) as mutual_count
+        FROM users u
+        JOIN friends f1 ON u.id = f1.user_id
+        JOIN friends f2 ON f1.friend_id = f2.friend_id
+        WHERE f2.user_id = ${userId}
+        AND f1.status = 'accepted'
+        AND f2.status = 'accepted'
+        AND u.id != ${userId}
+        AND u.id NOT IN (${sql.join(existingFriendIds, sql`, `)})
+        AND u.is_profile_complete = true
+        GROUP BY u.id
+        ORDER BY mutual_count DESC
+        LIMIT ${limit}
+      `);
+    } catch (e) {
+      // If query fails (e.g., no friends yet), continue with empty results
+    }
 
     if (mutualFriendsSuggestions.rows.length >= limit) {
       return mutualFriendsSuggestions.rows as User[];
@@ -773,7 +781,26 @@ export class DatabaseStorage implements IStorage {
     const existingIds = new Set((mutualFriendsSuggestions.rows as User[]).map((u) => u.id));
     const uniqueActiveUsers = activeUsers.filter((u) => !existingIds.has(u.id));
 
-    return [...(mutualFriendsSuggestions.rows as User[]), ...uniqueActiveUsers];
+    let results = [...(mutualFriendsSuggestions.rows as User[]), ...uniqueActiveUsers];
+
+    // If still no suggestions, add the default featured users
+    if (results.length === 0) {
+      const defaultUsers = await db
+        .select()
+        .from(users)
+        .where(
+          and(
+            inArray(users.username, DatabaseStorage.DEFAULT_SUGGESTED_USERNAMES),
+            ne(users.id, userId)
+          )
+        );
+      
+      // Filter out any that are already friends
+      const filteredDefaults = defaultUsers.filter((u) => !existingFriendIds.includes(u.id));
+      results = filteredDefaults;
+    }
+
+    return results;
   }
 
   // Unread Counts - count messages per conversation not sent by user and not read
