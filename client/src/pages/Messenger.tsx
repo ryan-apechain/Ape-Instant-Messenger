@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { BuddyList } from "@/components/BuddyList";
@@ -14,8 +14,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { cn } from "@/lib/utils";
+import { playNotificationSound, initializeAudioOnUserInteraction } from "@/lib/notificationSounds";
 import type { User, ConversationWithDetails } from "@shared/schema";
 import { Code, HelpCircle, Users, MessageSquare } from "lucide-react";
+
+interface UserPreferences {
+  soundEnabled?: boolean;
+  notificationSound?: string;
+}
 
 export default function Messenger() {
   const [, navigate] = useLocation();
@@ -24,7 +30,37 @@ export default function Messenger() {
   const isDark = theme === "dark";
   
   // Connect to WebSocket for real-time updates (uses sessionToken from AuthContext)
-  const { isConnected: wsConnected } = useWebSocket(sessionToken);
+  const { isConnected: wsConnected, on: onWebSocketEvent } = useWebSocket(sessionToken);
+  
+  // Fetch user preferences for notification sounds
+  const { data: userPreferences } = useQuery<UserPreferences>({
+    queryKey: ["/api/preferences"],
+    enabled: !!user,
+  });
+  
+  // Initialize audio context on user interaction
+  useEffect(() => {
+    initializeAudioOnUserInteraction();
+  }, []);
+  
+  // Listen for incoming messages and play notification sounds
+  useEffect(() => {
+    if (!onWebSocketEvent || !user) return;
+    
+    const cleanup = onWebSocketEvent("message", (data: any) => {
+      // Only play sound if message is from someone else
+      if (data?.senderId && data.senderId !== user.id) {
+        const soundEnabled = userPreferences?.soundEnabled !== false;
+        const sound = userPreferences?.notificationSound || "aim-classic";
+        
+        if (soundEnabled && sound !== "silent") {
+          playNotificationSound(sound);
+        }
+      }
+    });
+    
+    return cleanup;
+  }, [onWebSocketEvent, user, userPreferences]);
 
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [selectedConversation, setSelectedConversation] = useState<ConversationWithDetails | null>(null);

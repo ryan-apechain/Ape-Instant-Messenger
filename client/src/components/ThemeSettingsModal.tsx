@@ -8,7 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/AuthContext";
-import { Palette, Volume2, VolumeX } from "lucide-react";
+import { playNotificationSound } from "@/lib/notificationSounds";
+import { Palette, Volume2, VolumeX, Play } from "lucide-react";
 
 function isLightColor(hex: string): boolean {
   const r = parseInt(hex.slice(1, 3), 16);
@@ -218,18 +219,31 @@ export function ThemeSettingsModal({ open, onClose, conversationId }: ThemeSetti
 
           <div className="space-y-3">
             <Label className="text-sm font-medium">Notification Sound</Label>
-            <Select value={notificationSound} onValueChange={setNotificationSound}>
-              <SelectTrigger data-testid="select-notification-sound">
-                <SelectValue placeholder="Select sound" />
-              </SelectTrigger>
-              <SelectContent>
-                {NOTIFICATION_SOUNDS.map((s) => (
-                  <SelectItem key={s.value} value={s.value}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex gap-2">
+              <Select value={notificationSound} onValueChange={setNotificationSound}>
+                <SelectTrigger data-testid="select-notification-sound" className="flex-1">
+                  <SelectValue placeholder="Select sound" />
+                </SelectTrigger>
+                <SelectContent>
+                  {NOTIFICATION_SOUNDS.map((s) => (
+                    <SelectItem key={s.value} value={s.value}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button 
+                type="button"
+                variant="outline" 
+                size="icon"
+                onClick={() => playNotificationSound(notificationSound)}
+                disabled={notificationSound === "silent"}
+                title="Preview sound"
+                data-testid="button-preview-sound"
+              >
+                <Play className="w-4 h-4" />
+              </Button>
+            </div>
           </div>
 
           {isConversationSpecific ? (
