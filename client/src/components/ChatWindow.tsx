@@ -848,20 +848,22 @@ export function ChatWindow({
               return (
                 <div
                   key={msg.id}
-                  className={cn("flex gap-2 group", isOwn && "flex-row-reverse")}
+                  className={cn("flex gap-2 group w-full", isOwn ? "justify-end" : "justify-start")}
                 >
-                  <Avatar 
-                    className="w-6 h-6 flex-shrink-0 border border-border"
-                    isNftVerified={!!msg.sender?.nftPfpContract}
-                  >
-                    <AvatarImage src={msg.sender?.profilePicture || undefined} />
-                    <AvatarFallback className="text-[8px] bg-muted">
-                      {getInitials(msg.sender?.username)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex flex-col">
+                  {!isOwn && (
+                    <Avatar 
+                      className="w-6 h-6 flex-shrink-0 border border-border"
+                      isNftVerified={!!msg.sender?.nftPfpContract}
+                    >
+                      <AvatarImage src={msg.sender?.profilePicture || undefined} />
+                      <AvatarFallback className="text-[8px] bg-muted">
+                        {getInitials(msg.sender?.username)}
+                      </AvatarFallback>
+                    </Avatar>
+                  )}
+                  <div className={cn("flex flex-col max-w-[70%]", isOwn && "items-end")}>
                     <div
-                      className="max-w-[70%] min-w-[160px] px-3 py-2 rounded-sm relative"
+                      className="min-w-[160px] px-3 py-2 rounded-sm relative"
                       style={isOwn ? { 
                         backgroundColor: bubbleColor,
                         color: isLightColor(bubbleColor) ? "#000000" : "#ffffff"
@@ -1010,6 +1012,17 @@ export function ChatWindow({
                       </div>
                     )}
                   </div>
+                  {isOwn && (
+                    <Avatar 
+                      className="w-6 h-6 flex-shrink-0 border border-border"
+                      isNftVerified={!!msg.sender?.nftPfpContract}
+                    >
+                      <AvatarImage src={msg.sender?.profilePicture || undefined} />
+                      <AvatarFallback className="text-[8px] bg-muted">
+                        {getInitials(msg.sender?.username)}
+                      </AvatarFallback>
+                    </Avatar>
+                  )}
                 </div>
               );
             })
