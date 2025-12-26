@@ -757,14 +757,6 @@ export function ChatWindow({
               </div>
               <RetroButton
                 size="sm"
-                onClick={() => setShowPollModal(true)}
-                title="Create a poll"
-                data-testid="button-create-poll"
-              >
-                <BarChart3 className="w-3 h-3" />
-              </RetroButton>
-              <RetroButton
-                size="sm"
                 onClick={() => setShowThemeSettings(true)}
                 title="Chat theme settings"
                 data-testid="button-group-chat-settings"
@@ -1236,6 +1228,17 @@ export function ChatWindow({
               className="hidden"
               data-testid="input-image-file"
             />
+            {isGroupChat && (
+              <RetroButton
+                size="sm"
+                onClick={() => setShowPollModal(true)}
+                className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
+                data-testid="button-create-poll"
+                title="Create a poll"
+              >
+                <BarChart3 className="w-4 h-4 md:w-3 md:h-3" />
+              </RetroButton>
+            )}
           </div>
 
           {/* Image preview */}
