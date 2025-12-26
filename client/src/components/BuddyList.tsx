@@ -136,9 +136,21 @@ export function BuddyList({
     return username.slice(0, 2).toUpperCase();
   };
 
+  // Create a map of friend ID to unread count from non-group conversations
+  const friendUnreadMap = new Map<string, number>();
+  conversations.forEach((conv) => {
+    if (!conv.isGroup && conv.unreadCount && conv.unreadCount > 0) {
+      const otherUser = conv.participants.find(p => p.userId !== user?.id);
+      if (otherUser) {
+        friendUnreadMap.set(otherUser.userId, conv.unreadCount);
+      }
+    }
+  });
+
   const renderFriendItem = (friendData: FriendWithUser) => {
     const friend = friendData.friend;
     const isSelected = selectedUserId === friend.id;
+    const unreadCount = friendUnreadMap.get(friend.id) || 0;
 
     return (
       <button
@@ -176,6 +188,14 @@ export function BuddyList({
             </div>
           )}
         </div>
+        {unreadCount > 0 && (
+          <div 
+            className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#1D3FE7] text-white text-[10px] font-bold flex items-center justify-center"
+            data-testid={`unread-count-friend-${friend.id}`}
+          >
+            {unreadCount > 99 ? "99+" : unreadCount}
+          </div>
+        )}
       </button>
     );
   };
@@ -409,6 +429,14 @@ export function BuddyList({
                       {otherParticipants.length + 1} members
                     </div>
                   </div>
+                  {(conv.unreadCount ?? 0) > 0 && (
+                    <div 
+                      className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#1D3FE7] text-white text-[10px] font-bold flex items-center justify-center"
+                      data-testid={`unread-count-${conv.id}`}
+                    >
+                      {(conv.unreadCount ?? 0) > 99 ? "99+" : conv.unreadCount}
+                    </div>
+                  )}
                 </button>
               );
             })}

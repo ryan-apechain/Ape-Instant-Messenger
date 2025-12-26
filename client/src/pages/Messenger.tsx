@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { BuddyList } from "@/components/BuddyList";
 import { ChatWindow } from "@/components/ChatWindow";
 import { ProfileModal } from "@/components/ProfileModal";
@@ -118,6 +119,16 @@ export default function Messenger() {
     }
   }, [conversations, selectedUser, selectedConversation]);
 
+  // Mark conversation as read
+  const markConversationAsRead = async (conversationId: string) => {
+    try {
+      await apiRequest("POST", `/api/conversations/${conversationId}/read`);
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+    } catch (error) {
+      console.error("Failed to mark conversation as read:", error);
+    }
+  };
+
   const handleSelectUser = (selectedFriend: User) => {
     setSelectedUser(selectedFriend);
     const existingConv = conversations.find(
@@ -126,6 +137,10 @@ export default function Messenger() {
         c.participants.some((p) => p.userId === selectedFriend.id)
     );
     setSelectedConversation(existingConv || null);
+    // Mark as read if conversation exists
+    if (existingConv) {
+      markConversationAsRead(existingConv.id);
+    }
     // Switch to chat view on mobile
     setMobileView('chat');
   };
@@ -251,6 +266,7 @@ export default function Messenger() {
             onSelectGroupChat={(conversation) => {
               setSelectedUser(null);
               setSelectedConversation(conversation);
+              markConversationAsRead(conversation.id);
               setMobileView('chat');
             }}
             onOpenProfile={() => setShowProfileModal(true)}

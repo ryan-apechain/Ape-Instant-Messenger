@@ -126,6 +126,9 @@ export interface IStorage {
 
   // Suggested Buddies
   getSuggestedBuddies(userId: string, limit?: number): Promise<User[]>;
+
+  // Unread Counts
+  getUnreadCounts(userId: string): Promise<{ conversationId: string; unreadCount: number }[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -771,6 +774,35 @@ export class DatabaseStorage implements IStorage {
     const uniqueActiveUsers = activeUsers.filter((u) => !existingIds.has(u.id));
 
     return [...(mutualFriendsSuggestions.rows as User[]), ...uniqueActiveUsers];
+  }
+
+  // Unread Counts - count messages per conversation not sent by user and not read
+  async getUnreadCounts(userId: string): Promise<{ conversationId: string; unreadCount: number }[]> {
+    const result = await db
+      .select({
+        conversationId: messages.conversationId,
+        unreadCount: count(messages.id),
+      })
+      .from(messages)
+      .innerJoin(
+        conversationParticipants,
+        and(
+          eq(messages.conversationId, conversationParticipants.conversationId),
+          eq(conversationParticipants.userId, userId)
+        )
+      )
+      .where(
+        and(
+          ne(messages.senderId, userId),
+          sql`${messages.readAt} IS NULL`
+        )
+      )
+      .groupBy(messages.conversationId);
+
+    return result.map((r) => ({
+      conversationId: r.conversationId,
+      unreadCount: Number(r.unreadCount),
+    }));
   }
 }
 

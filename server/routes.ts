@@ -485,7 +485,26 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const withDetails = await Promise.all(
         conversations.map((c) => storage.getConversationWithDetails(c.id))
       );
-      return res.json(withDetails);
+      // Get unread counts
+      const unreadCounts = await storage.getUnreadCounts(req.authSession!.userId);
+      const unreadMap = new Map(unreadCounts.map((u) => [u.conversationId, u.unreadCount]));
+      
+      // Attach unread count to each conversation
+      const withUnread = withDetails.map((conv) => ({
+        ...conv,
+        unreadCount: unreadMap.get(conv.id) || 0,
+      }));
+      return res.json(withUnread);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Mark conversation as read
+  app.post("/api/conversations/:id/read", authMiddleware, async (req, res) => {
+    try {
+      const marked = await storage.markMessagesAsRead(req.params.id, req.authSession!.userId);
+      return res.json({ marked });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
