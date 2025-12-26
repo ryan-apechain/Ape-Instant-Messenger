@@ -1036,7 +1036,7 @@ export function ChatWindow({
           isDark ? "border-[#404040]" : "border-[#c0c0c0]"
         )}>
           <div className={cn(
-            "flex items-center gap-1 md:gap-1 gap-2 px-2 py-1 md:py-1 py-2 border-b flex-wrap",
+            "flex items-center gap-1 px-2 py-1 border-b",
             isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#e8e8e8]"
           )}>
             <RetroButton
@@ -1228,17 +1228,14 @@ export function ChatWindow({
               className="hidden"
               data-testid="input-image-file"
             />
-            {isGroupChat && (
-              <RetroButton
-                size="sm"
-                onClick={() => setShowPollModal(true)}
-                className="min-w-[36px] min-h-[36px] md:min-w-0 md:min-h-0"
-                data-testid="button-create-poll"
-                title="Create a poll"
-              >
-                <BarChart3 className="w-4 h-4 md:w-3 md:h-3" />
-              </RetroButton>
-            )}
+            <RetroButton
+              size="sm"
+              onClick={() => setShowPollModal(true)}
+              data-testid="button-create-poll"
+              title="Create a poll"
+            >
+              <BarChart3 className="w-3 h-3" />
+            </RetroButton>
           </div>
 
           {/* Image preview */}

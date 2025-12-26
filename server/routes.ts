@@ -988,12 +988,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!isMember) {
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
-      
-      // Check if this is a group conversation - polls only allowed in group chats
-      const conversation = await storage.getConversation(conversationId);
-      if (!conversation || !conversation.isGroup) {
-        return res.status(400).json({ error: "Polls are only allowed in group conversations" });
-      }
 
       // Create a message for the poll
       const message = await storage.createMessage({
