@@ -515,27 +515,20 @@ export function BuddyList({
             <RetroButton
               size="sm"
               onClick={onOpenGroupChat}
-              title="Start Group Chat"
-              className="min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0"
+              className="flex-1 min-h-[40px] md:min-h-0"
               data-testid="button-group-chat"
             >
               <Users className="w-4 h-4 md:w-3 md:h-3" />
+              <span className="text-sm md:text-xs">Create Group</span>
             </RetroButton>
             <RetroButton
               size="sm"
-              onClick={onOpenProfile}
-              className="min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0"
-              data-testid="button-open-profile"
+              onClick={onOpenUserSearch}
+              className="flex-1 min-h-[40px] md:min-h-0"
+              data-testid="button-user-directory"
             >
-              <Settings className="w-4 h-4 md:w-3 md:h-3" />
-            </RetroButton>
-            <RetroButton
-              size="sm"
-              onClick={logout}
-              className="min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0"
-              data-testid="button-logout"
-            >
-              <LogOut className="w-4 h-4 md:w-3 md:h-3" />
+              <Search className="w-4 h-4 md:w-3 md:h-3" />
+              <span className="text-sm md:text-xs">Directory</span>
             </RetroButton>
           </div>
         </div>
@@ -577,6 +570,24 @@ export function BuddyList({
               </div>
             )}
           </div>
+          <RetroButton
+            size="sm"
+            onClick={onOpenProfile}
+            className="min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0"
+            data-testid="button-open-profile"
+            title="Settings"
+          >
+            <Settings className="w-4 h-4 md:w-3 md:h-3" />
+          </RetroButton>
+          <RetroButton
+            size="sm"
+            onClick={logout}
+            className="min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0"
+            data-testid="button-logout"
+            title="Logout"
+          >
+            <LogOut className="w-4 h-4 md:w-3 md:h-3" />
+          </RetroButton>
         </div>
       </div>
     </RetroWindow>
