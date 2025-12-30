@@ -11,7 +11,7 @@ import {
   invalidateSession,
   type AuthSession 
 } from "./auth";
-import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
+import { registerObjectStorageRoutes, ObjectStorageService } from "./replit_integrations/object_storage";
 import { getUserFeels, getAllAvailableFeels, FEELS_CONTRACT_ADDRESS } from "./feels";
 import { insertUserSchema, insertMessageSchema, insertFriendSchema, insertConversationSchema, insertTipSchema } from "@shared/schema";
 import { z } from "zod";
@@ -989,6 +989,96 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       await storage.deleteScheduledMessage(req.params.id);
       return res.json({ success: true });
     } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Voice message routes
+  const objectStorageService = new ObjectStorageService();
+
+  app.post("/api/voice-messages/request-url", authMiddleware, async (req, res) => {
+    try {
+      const { conversationId, duration } = req.body;
+      
+      if (!conversationId) {
+        return res.status(400).json({ error: "Conversation ID is required" });
+      }
+
+      const isMember = await isConversationMember(req.authSession!.userId, conversationId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+
+      return res.json({
+        uploadURL,
+        objectPath,
+        conversationId,
+        duration,
+      });
+    } catch (error: any) {
+      console.error("Error generating voice upload URL:", error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/voice-messages", authMiddleware, async (req, res) => {
+    try {
+      const { conversationId, audioUrl, duration } = req.body;
+      
+      if (!conversationId || !audioUrl) {
+        return res.status(400).json({ error: "Conversation ID and audio URL are required" });
+      }
+
+      const isMember = await isConversationMember(req.authSession!.userId, conversationId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      // Create the message first
+      const message = await storage.createMessage({
+        conversationId,
+        senderId: req.authSession!.userId,
+        content: "[Voice Message]",
+        messageType: "voice",
+      });
+
+      // Create the voice message record with the message ID
+      const voiceMessage = await storage.createVoiceMessage({
+        messageId: message.id,
+        audioUrl,
+        duration: duration || 0,
+      });
+
+      // Get sender info for broadcast
+      const sender = await storage.getUser(req.authSession!.userId);
+
+      // Build full message with voice message and sender attached
+      const fullMessage = {
+        ...message,
+        sender,
+        voiceMessage,
+      };
+
+      // Broadcast to WebSocket clients
+      const conversation = await storage.getConversationWithDetails(conversationId);
+      if (conversation) {
+        conversation.participants.forEach((p: any) => {
+          const client = clients.get(p.userId);
+          if (client) {
+            client.ws.send(JSON.stringify({
+              type: "message",
+              data: { ...fullMessage, conversationId },
+            }));
+          }
+        });
+      }
+
+      return res.json(fullMessage);
+    } catch (error: any) {
+      console.error("Error creating voice message:", error);
       return res.status(500).json({ error: error.message });
     }
   });

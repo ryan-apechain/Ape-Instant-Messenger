@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -18,6 +18,7 @@ import { format } from "date-fns";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
 import { FeelsPicker, type Feel } from "@/components/FeelsPicker";
+import { VoiceRecorder } from "@/components/VoiceRecorder";
 
 interface UserPreferencesData {
   userId: string;
@@ -198,6 +199,8 @@ export function ChatWindow({
   const [showFeelsPicker, setShowFeelsPicker] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [scheduleDateTime, setScheduleDateTime] = useState("");
+  const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
+  const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
 
   const EPHEMERAL_DURATIONS = [
     { label: "30s", value: 30000 },
@@ -410,6 +413,62 @@ export function ChatWindow({
       setScheduleDateTime("");
       setMessage("");
       queryClient.invalidateQueries({ queryKey: ["/api/scheduled"] });
+    },
+  });
+
+  const sendVoiceMessageMutation = useMutation({
+    mutationFn: async (params: { audioBlob: Blob; duration: number }) => {
+      let convId = conversation?.id;
+      if (!convId && recipient) {
+        const createRes = await apiRequest("POST", "/api/conversations", {
+          participantIds: [recipient.id],
+          isGroup: false,
+        });
+        const newConv = await createRes.json();
+        convId = newConv.id;
+      }
+      if (!convId) throw new Error("No conversation");
+
+      // Step 1: Get presigned upload URL
+      const urlRes = await apiRequest("POST", "/api/voice-messages/request-url", {
+        conversationId: convId,
+        duration: params.duration,
+      });
+      if (!urlRes.ok) {
+        throw new Error("Failed to get upload URL");
+      }
+      const { uploadURL, objectPath } = await urlRes.json();
+
+      // Step 2: Upload audio to object storage
+      const uploadRes = await fetch(uploadURL, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "audio/webm",
+        },
+        body: params.audioBlob,
+      });
+      if (!uploadRes.ok) {
+        throw new Error("Failed to upload audio");
+      }
+
+      // Step 3: Create voice message record
+      const res = await apiRequest("POST", "/api/voice-messages", {
+        conversationId: convId,
+        audioUrl: objectPath,
+        duration: params.duration,
+      });
+      
+      if (!res.ok) {
+        throw new Error("Failed to send voice message");
+      }
+      return { message: await res.json(), conversationId: convId };
+    },
+    onSuccess: (data) => {
+      setShowVoiceRecorder(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+      queryClient.invalidateQueries({ 
+        queryKey: ["/api/conversations", data.conversationId, "messages"] 
+      });
     },
   });
 
@@ -959,6 +1018,45 @@ export function ChatWindow({
                             {msg.formatting.feelName}
                           </span>
                         </div>
+                      ) : msg.messageType === "voice" && msg.voiceMessage ? (
+                        <div className="flex items-center gap-2">
+                          <RetroButton
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              const audio = document.getElementById(`audio-${msg.id}`) as HTMLAudioElement;
+                              if (audio) {
+                                if (playingVoiceId === msg.id) {
+                                  audio.pause();
+                                  setPlayingVoiceId(null);
+                                } else {
+                                  audio.play();
+                                  setPlayingVoiceId(msg.id);
+                                }
+                              }
+                            }}
+                            data-testid={`button-play-voice-${msg.id}`}
+                          >
+                            {playingVoiceId === msg.id ? (
+                              <Pause className="w-4 h-4" />
+                            ) : (
+                              <Play className="w-4 h-4" />
+                            )}
+                          </RetroButton>
+                          <div className="flex flex-col">
+                            <span className="text-xs">Voice Message</span>
+                            <span className="text-[10px] text-muted-foreground">
+                              {Math.floor(msg.voiceMessage.duration / 60)}:{(msg.voiceMessage.duration % 60).toString().padStart(2, '0')}
+                            </span>
+                          </div>
+                          <audio
+                            id={`audio-${msg.id}`}
+                            src={msg.voiceMessage.audioUrl}
+                            onEnded={() => setPlayingVoiceId(null)}
+                            className="hidden"
+                            data-testid={`audio-voice-${msg.id}`}
+                          />
+                        </div>
                       ) : (
                         formatMessageContent(msg.content, msg.formatting)
                       )}
@@ -1331,6 +1429,24 @@ export function ChatWindow({
             >
               <CalendarClock className="w-3 h-3" />
             </RetroButton>
+            <RetroButton
+              size="sm"
+              onClick={() => setShowVoiceRecorder(true)}
+              data-testid="button-voice-recorder"
+              title="Record voice message"
+            >
+              <Mic className="w-3 h-3" />
+            </RetroButton>
+          </div>
+
+          {/* Voice Recorder */}
+          <div className="relative">
+            <VoiceRecorder
+              isOpen={showVoiceRecorder}
+              onClose={() => setShowVoiceRecorder(false)}
+              onSend={(audioBlob, duration) => sendVoiceMessageMutation.mutate({ audioBlob, duration })}
+              isSending={sendVoiceMessageMutation.isPending}
+            />
           </div>
 
           {/* Image preview */}

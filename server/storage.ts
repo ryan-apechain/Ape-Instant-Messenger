@@ -109,6 +109,7 @@ export interface IStorage {
   getVoiceMessage(messageId: string): Promise<VoiceMessage | undefined>;
   createVoiceMessage(voiceMsg: InsertVoiceMessage): Promise<VoiceMessage>;
   updateVoiceMessageTranscription(id: string, transcription: string): Promise<VoiceMessage | undefined>;
+  updateVoiceMessageMessageId(id: string, messageId: string): Promise<VoiceMessage | undefined>;
 
   // Polls
   getPoll(messageId: string): Promise<Poll | undefined>;
@@ -352,8 +353,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Messages
-  async getMessage(id: string): Promise<Message | undefined> {
+  async getMessage(id: string): Promise<Message & { voiceMessage?: any } | undefined> {
     const [msg] = await db.select().from(messages).where(eq(messages.id, id));
+    if (!msg) return undefined;
+    
+    // If it's a voice message, include voice message data
+    if (msg.messageType === "voice") {
+      const [vm] = await db.select().from(voiceMessages).where(eq(voiceMessages.messageId, id));
+      return { ...msg, voiceMessage: vm };
+    }
     return msg;
   }
 
@@ -402,6 +410,15 @@ export class DatabaseStorage implements IStorage {
             .where(inArray(messageReadReceipts.messageId, messageIds))
         : [];
 
+    // Get voice messages for voice type messages
+    const voiceMessageIds = result
+      .filter((r) => r.message.messageType === "voice")
+      .map((r) => r.message.id);
+    const allVoiceMessages =
+      voiceMessageIds.length > 0
+        ? await db.select().from(voiceMessages).where(inArray(voiceMessages.messageId, voiceMessageIds))
+        : [];
+
     return result.map((r) => ({
       ...r.message,
       sender: r.sender,
@@ -412,6 +429,7 @@ export class DatabaseStorage implements IStorage {
       readReceipts: allReadReceipts
         .filter((rr) => rr.receipt.messageId === r.message.id)
         .map((rr) => ({ ...rr.receipt, user: rr.user })),
+      voiceMessage: allVoiceMessages.find((vm) => vm.messageId === r.message.id),
     }));
   }
 
@@ -612,6 +630,15 @@ export class DatabaseStorage implements IStorage {
     const [updated] = await db
       .update(voiceMessages)
       .set({ transcription, transcriptionStatus: "completed" })
+      .where(eq(voiceMessages.id, id))
+      .returning();
+    return updated;
+  }
+
+  async updateVoiceMessageMessageId(id: string, messageId: string): Promise<VoiceMessage | undefined> {
+    const [updated] = await db
+      .update(voiceMessages)
+      .set({ messageId })
       .where(eq(voiceMessages.id, id))
       .returning();
     return updated;
