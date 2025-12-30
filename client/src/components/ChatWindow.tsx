@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -196,6 +196,8 @@ export function ChatWindow({
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
   const [showFeelsPicker, setShowFeelsPicker] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [scheduleDateTime, setScheduleDateTime] = useState("");
 
   const EPHEMERAL_DURATIONS = [
     { label: "30s", value: 30000 },
@@ -387,6 +389,27 @@ export function ChatWindow({
       queryClient.invalidateQueries({ 
         queryKey: ["/api/conversations", data.conversationId, "messages"] 
       });
+    },
+  });
+
+  const scheduleMessageMutation = useMutation({
+    mutationFn: async (params: { content: string; sendAt: string }) => {
+      if (!conversation?.id) {
+        throw new Error("No conversation selected");
+      }
+      const res = await apiRequest("POST", "/api/scheduled", {
+        conversationId: conversation.id,
+        content: params.content,
+        formatting,
+        sendAt: params.sendAt,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      setShowScheduleModal(false);
+      setScheduleDateTime("");
+      setMessage("");
+      queryClient.invalidateQueries({ queryKey: ["/api/scheduled"] });
     },
   });
 
@@ -1299,6 +1322,15 @@ export function ChatWindow({
                 onSelectFeel={(feel) => sendFeelMutation.mutate(feel)}
               />
             </div>
+            <RetroButton
+              size="sm"
+              onClick={() => setShowScheduleModal(true)}
+              disabled={!message.trim()}
+              data-testid="button-schedule-message"
+              title="Schedule message"
+            >
+              <CalendarClock className="w-3 h-3" />
+            </RetroButton>
           </div>
 
           {/* Image preview */}
@@ -1482,6 +1514,89 @@ export function ChatWindow({
                   data-testid="button-submit-poll"
                 >
                   {createPollMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Create Poll"}
+                </RetroButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Schedule Message Modal */}
+      {showScheduleModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className={cn(
+            "w-[350px] max-w-[90vw] rounded-md border-2 shadow-lg",
+            isDark 
+              ? "bg-[#1a1a1a] border-[#404040]" 
+              : "bg-[#ececec] border-[#c0c0c0]"
+          )}>
+            <div className={cn(
+              "flex items-center justify-between px-3 py-2 border-b",
+              isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
+            )}>
+              <div className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4" />
+                <span className="text-sm font-bold">Schedule Message</span>
+              </div>
+              <RetroButton
+                size="icon"
+                variant="ghost"
+                onClick={() => setShowScheduleModal(false)}
+                data-testid="button-close-schedule-modal"
+              >
+                <X className="w-4 h-4" />
+              </RetroButton>
+            </div>
+            <div className="p-4 space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-1 block">Message Preview</label>
+                <div className={cn(
+                  "px-3 py-2 text-sm rounded border",
+                  isDark 
+                    ? "bg-[#2a2a2a] border-[#404040] text-white" 
+                    : "bg-white border-[#c0c0c0] text-black"
+                )}>
+                  {message || "(empty)"}
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">Send At</label>
+                <input
+                  type="datetime-local"
+                  value={scheduleDateTime}
+                  onChange={(e) => setScheduleDateTime(e.target.value)}
+                  min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+                  className={cn(
+                    "w-full px-3 py-2 text-sm rounded border",
+                    isDark 
+                      ? "bg-[#2a2a2a] border-[#404040] text-white" 
+                      : "bg-white border-[#c0c0c0] text-black"
+                  )}
+                  data-testid="input-schedule-datetime"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <RetroButton
+                  variant="ghost"
+                  onClick={() => setShowScheduleModal(false)}
+                  data-testid="button-cancel-schedule"
+                >
+                  Cancel
+                </RetroButton>
+                <RetroButton
+                  variant="primary"
+                  onClick={() => {
+                    if (message.trim() && scheduleDateTime) {
+                      scheduleMessageMutation.mutate({ 
+                        content: message, 
+                        sendAt: new Date(scheduleDateTime).toISOString() 
+                      });
+                    }
+                  }}
+                  disabled={!message.trim() || !scheduleDateTime || scheduleMessageMutation.isPending}
+                  data-testid="button-submit-schedule"
+                >
+                  {scheduleMessageMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Schedule"}
                 </RetroButton>
               </div>
             </div>

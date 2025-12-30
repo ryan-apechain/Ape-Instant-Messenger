@@ -933,6 +933,66 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Scheduled Messages routes
+  app.get("/api/scheduled", authMiddleware, async (req, res) => {
+    try {
+      const messages = await storage.getScheduledMessages(req.authSession!.userId);
+      return res.json(messages);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/scheduled", authMiddleware, async (req, res) => {
+    try {
+      const { conversationId, content, formatting, sendAt } = req.body;
+      
+      if (!conversationId || !content || !sendAt) {
+        return res.status(400).json({ error: "Conversation ID, content, and send time required" });
+      }
+
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(req.authSession!.userId, conversationId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      const sendAtDate = new Date(sendAt);
+      if (sendAtDate <= new Date()) {
+        return res.status(400).json({ error: "Send time must be in the future" });
+      }
+
+      const scheduled = await storage.createScheduledMessage({
+        conversationId,
+        senderId: req.authSession!.userId,
+        content,
+        formatting: formatting || null,
+        sendAt: sendAtDate,
+        status: "pending",
+      });
+
+      return res.json(scheduled);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/scheduled/:id", authMiddleware, async (req, res) => {
+    try {
+      const messages = await storage.getScheduledMessages(req.authSession!.userId);
+      const message = messages.find(m => m.id === req.params.id);
+      
+      if (!message) {
+        return res.status(404).json({ error: "Scheduled message not found" });
+      }
+
+      await storage.deleteScheduledMessage(req.params.id);
+      return res.json({ success: true });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   // User Preferences routes
   app.get("/api/preferences", authMiddleware, async (req, res) => {
     try {

@@ -2,6 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import { storage } from "./storage";
 
 const app = express();
 const httpServer = createServer(app);
@@ -95,4 +96,31 @@ app.use((req, res, next) => {
       log(`serving on port ${port}`);
     },
   );
+
+  // Scheduled message processor - runs every 30 seconds
+  setInterval(async () => {
+    try {
+      const pendingMessages = await storage.getPendingScheduledMessages();
+      for (const scheduled of pendingMessages) {
+        try {
+          // Create the actual message
+          await storage.createMessage({
+            conversationId: scheduled.conversationId,
+            senderId: scheduled.senderId,
+            content: scheduled.content,
+            formatting: scheduled.formatting as any,
+          });
+          
+          // Mark as sent
+          await storage.updateScheduledMessageStatus(scheduled.id, "sent");
+          log(`Scheduled message ${scheduled.id} sent successfully`);
+        } catch (err: any) {
+          log(`Failed to send scheduled message ${scheduled.id}: ${err.message}`);
+          await storage.updateScheduledMessageStatus(scheduled.id, "failed");
+        }
+      }
+    } catch (error: any) {
+      log(`Scheduled message processor error: ${error.message}`);
+    }
+  }, 30000); // Every 30 seconds
 })();
