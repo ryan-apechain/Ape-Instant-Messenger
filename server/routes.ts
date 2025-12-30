@@ -287,6 +287,26 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // User Directory - list all users alphabetically with pagination
+  app.get("/api/users/directory", authMiddleware, async (req, res) => {
+    try {
+      const search = req.query.q as string | undefined;
+      const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
+      const cursor = req.query.cursor as string | undefined;
+      
+      const result = await storage.listAllUsers({
+        search,
+        limit,
+        cursor,
+        excludeUserId: req.authSession!.userId,
+      });
+      
+      return res.json(result);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/users/:id", async (req, res) => {
     try {
       const user = await storage.getUser(req.params.id);

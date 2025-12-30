@@ -129,6 +129,9 @@ export interface IStorage {
 
   // Unread Counts
   getUnreadCounts(userId: string): Promise<{ conversationId: string; unreadCount: number }[]>;
+
+  // User Directory
+  listAllUsers(options: { search?: string; limit?: number; cursor?: string; excludeUserId?: string }): Promise<{ users: User[]; nextCursor?: string }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -830,6 +833,43 @@ export class DatabaseStorage implements IStorage {
       conversationId: r.conversationId,
       unreadCount: Number(r.unreadCount),
     }));
+  }
+
+  // User Directory - list all users alphabetically with pagination
+  async listAllUsers(options: { search?: string; limit?: number; cursor?: string; excludeUserId?: string }): Promise<{ users: User[]; nextCursor?: string }> {
+    const { search, limit = 50, cursor, excludeUserId } = options;
+
+    const conditions = [];
+    
+    // Exclude the current user if provided
+    if (excludeUserId) {
+      conditions.push(ne(users.id, excludeUserId));
+    }
+
+    // Search filter
+    if (search && search.length >= 1) {
+      conditions.push(ilike(users.username, `%${search}%`));
+    }
+
+    // Cursor-based pagination (keyset on username)
+    if (cursor) {
+      conditions.push(sql`${users.username} > ${cursor}`);
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const userList = await db
+      .select()
+      .from(users)
+      .where(whereClause)
+      .orderBy(asc(users.username))
+      .limit(limit + 1); // Fetch one extra to check if there's more
+
+    const hasMore = userList.length > limit;
+    const resultUsers = hasMore ? userList.slice(0, limit) : userList;
+    const nextCursor = hasMore ? resultUsers[resultUsers.length - 1].username : undefined;
+
+    return { users: resultUsers, nextCursor: nextCursor || undefined };
   }
 }
 

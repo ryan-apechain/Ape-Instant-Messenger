@@ -23,6 +23,7 @@ interface BuddyListProps {
   onOpenProfile: () => void;
   onOpenUserSearch: () => void;
   onOpenGroupChat: () => void;
+  onOpenDirectory: () => void;
   selectedUserId?: string;
   selectedConversationId?: string;
 }
@@ -39,6 +40,7 @@ export function BuddyList({
   onOpenProfile,
   onOpenUserSearch,
   onOpenGroupChat,
+  onOpenDirectory,
   selectedUserId,
   selectedConversationId,
 }: BuddyListProps) {
@@ -523,11 +525,11 @@ export function BuddyList({
             </RetroButton>
             <RetroButton
               size="sm"
-              onClick={onOpenUserSearch}
+              onClick={onOpenDirectory}
               className="flex-1 min-h-[40px] md:min-h-0"
               data-testid="button-user-directory"
             >
-              <Search className="w-4 h-4 md:w-3 md:h-3" />
+              <Users className="w-4 h-4 md:w-3 md:h-3" />
               <span className="text-sm md:text-xs">Directory</span>
             </RetroButton>
           </div>

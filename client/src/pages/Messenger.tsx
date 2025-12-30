@@ -6,6 +6,7 @@ import { BuddyList } from "@/components/BuddyList";
 import { ChatWindow } from "@/components/ChatWindow";
 import { ProfileModal } from "@/components/ProfileModal";
 import { UserSearchModal } from "@/components/UserSearchModal";
+import { UserDirectoryModal } from "@/components/UserDirectoryModal";
 import { TipModal } from "@/components/TipModal";
 import { GroupChatModal } from "@/components/GroupChatModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -67,6 +68,7 @@ export default function Messenger() {
   const [selectedConversation, setSelectedConversation] = useState<ConversationWithDetails | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showUserSearch, setShowUserSearch] = useState(false);
+  const [showUserDirectory, setShowUserDirectory] = useState(false);
   const [showTipModal, setShowTipModal] = useState(false);
   const [showGroupChatModal, setShowGroupChatModal] = useState(false);
   const [tipRecipientId, setTipRecipientId] = useState<string | null>(null);
@@ -272,6 +274,7 @@ export default function Messenger() {
             onOpenProfile={() => setShowProfileModal(true)}
             onOpenUserSearch={() => setShowUserSearch(true)}
             onOpenGroupChat={() => setShowGroupChatModal(true)}
+            onOpenDirectory={() => setShowUserDirectory(true)}
             selectedUserId={selectedUser?.id}
             selectedConversationId={selectedConversation?.id}
           />
@@ -316,6 +319,11 @@ export default function Messenger() {
         isOpen={showGroupChatModal}
         onClose={() => setShowGroupChatModal(false)}
         onGroupCreated={handleGroupCreated}
+      />
+
+      <UserDirectoryModal
+        isOpen={showUserDirectory}
+        onClose={() => setShowUserDirectory(false)}
       />
     </div>
   );
