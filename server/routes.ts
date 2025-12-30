@@ -276,6 +276,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Suggested Buddies route - MUST be before /api/users/:id to avoid matching "suggested" as an ID
+  app.get("/api/users/suggested", authMiddleware, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 10;
+      const suggested = await storage.getSuggestedBuddies(req.authSession!.userId, limit);
+      return res.json(suggested);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/users/:id", async (req, res) => {
     try {
       const user = await storage.getUser(req.params.id);
@@ -970,17 +981,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         customTheme: prefs.chatTheme,
         customBubbleColor: prefs.chatBubbleColor,
       });
-    } catch (error: any) {
-      return res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Suggested Buddies route
-  app.get("/api/users/suggested", authMiddleware, async (req, res) => {
-    try {
-      const limit = parseInt(req.query.limit as string) || 10;
-      const suggested = await storage.getSuggestedBuddies(req.authSession!.userId, limit);
-      return res.json(suggested);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
