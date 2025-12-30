@@ -12,6 +12,7 @@ import {
   type AuthSession 
 } from "./auth";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
+import { getUserFeels, getAllAvailableFeels, FEELS_CONTRACT_ADDRESS } from "./feels";
 import { insertUserSchema, insertMessageSchema, insertFriendSchema, insertConversationSchema, insertTipSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -334,6 +335,28 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       return res.json(user);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Feels (Otherside stickers) routes
+  app.get("/api/feels", authMiddleware, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.authSession!.userId);
+      if (!user?.walletAddress) {
+        return res.json({ owned: [], available: [], contractAddress: FEELS_CONTRACT_ADDRESS });
+      }
+
+      const owned = await getUserFeels(user.walletAddress);
+      const available = await getAllAvailableFeels();
+      
+      return res.json({ 
+        owned, 
+        available,
+        contractAddress: FEELS_CONTRACT_ADDRESS 
+      });
+    } catch (error: any) {
+      console.error("Feels fetch error:", error);
+      return res.json({ owned: [], available: [], contractAddress: FEELS_CONTRACT_ADDRESS });
     }
   });
 

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2 } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -17,6 +17,7 @@ import type { User, MessageWithSender, ConversationWithDetails } from "@shared/s
 import { format } from "date-fns";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
+import { FeelsPicker, type Feel } from "@/components/FeelsPicker";
 
 interface UserPreferencesData {
   userId: string;
@@ -194,6 +195,7 @@ export function ChatWindow({
   const [showPollModal, setShowPollModal] = useState(false);
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
+  const [showFeelsPicker, setShowFeelsPicker] = useState(false);
 
   const EPHEMERAL_DURATIONS = [
     { label: "30s", value: 30000 },
@@ -349,6 +351,41 @@ export function ChatWindow({
           const key = query.queryKey[0];
           return typeof key === "string" && key.includes("/api/messages/") && key.includes("/poll");
         }
+      });
+    },
+  });
+
+  const sendFeelMutation = useMutation({
+    mutationFn: async (feel: Feel) => {
+      // Create or get conversation first
+      let convId = conversation?.id;
+      if (!convId && recipient) {
+        const createRes = await apiRequest("POST", "/api/conversations", {
+          participantIds: [recipient.id],
+          isGroup: false,
+        });
+        const newConv = await createRes.json();
+        convId = newConv.id;
+      }
+      if (!convId) throw new Error("No conversation");
+
+      // Send feel as a special message with messageType "feel"
+      const res = await apiRequest("POST", `/api/conversations/${convId}/messages`, {
+        content: `[feel:${feel.tokenId}] ${feel.name}`,
+        messageType: "feel",
+        formatting: { 
+          feelTokenId: feel.tokenId, 
+          feelName: feel.name, 
+          feelImageUrl: feel.imageUrl 
+        },
+      });
+      return { message: await res.json(), conversationId: convId };
+    },
+    onSuccess: (data) => {
+      setShowFeelsPicker(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+      queryClient.invalidateQueries({ 
+        queryKey: ["/api/conversations", data.conversationId, "messages"] 
       });
     },
   });
@@ -887,6 +924,18 @@ export function ChatWindow({
                           isVoting={votePollMutation.isPending}
                           isDark={isDark}
                         />
+                      ) : msg.messageType === "feel" && msg.formatting?.feelImageUrl ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <img 
+                            src={msg.formatting.feelImageUrl} 
+                            alt={msg.formatting.feelName || "Feels sticker"} 
+                            className="w-24 h-24 object-contain"
+                            loading="lazy"
+                          />
+                          <span className="text-[10px] text-muted-foreground">
+                            {msg.formatting.feelName}
+                          </span>
+                        </div>
                       ) : (
                         formatMessageContent(msg.content, msg.formatting)
                       )}
@@ -1231,6 +1280,25 @@ export function ChatWindow({
             >
               <BarChart3 className="w-3 h-3" />
             </RetroButton>
+            <div className="relative">
+              <RetroButton
+                size="sm"
+                onClick={() => {
+                  setShowFeelsPicker(!showFeelsPicker);
+                  setShowEmojiPicker(false);
+                  setShowGifPicker(false);
+                }}
+                data-testid="button-feels-picker"
+                title="Send Feels stickers"
+              >
+                <Sparkles className="w-3 h-3" />
+              </RetroButton>
+              <FeelsPicker
+                isOpen={showFeelsPicker}
+                onClose={() => setShowFeelsPicker(false)}
+                onSelectFeel={(feel) => sendFeelMutation.mutate(feel)}
+              />
+            </div>
           </div>
 
           {/* Image preview */}
