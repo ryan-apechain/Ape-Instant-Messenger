@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { queryClient } from "@/lib/queryClient";
+import { playNotificationSound } from "@/lib/notificationSounds";
 
 type WebSocketMessage = {
   type: string;
@@ -9,13 +10,25 @@ type WebSocketMessage = {
 
 type MessageHandler = (data: any) => void;
 
-export function useWebSocket(sessionToken: string | null) {
+interface NotificationConfig {
+  soundEnabled?: boolean;
+  notificationSound?: string;
+  currentUserId?: string;
+}
+
+export function useWebSocket(sessionToken: string | null, notificationConfig?: NotificationConfig) {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const sessionTokenRef = useRef<string | null>(sessionToken);
+  const notificationConfigRef = useRef<NotificationConfig | undefined>(notificationConfig);
   const [isConnected, setIsConnected] = useState(false);
   const handlersRef = useRef<Map<string, Set<MessageHandler>>>(new Map());
   const isConnectingRef = useRef(false);
+
+  // Keep config in sync
+  useEffect(() => {
+    notificationConfigRef.current = notificationConfig;
+  }, [notificationConfig]);
 
   // Keep token ref in sync
   useEffect(() => {
@@ -61,6 +74,14 @@ export function useWebSocket(sessionToken: string | null) {
                 });
                 // Also invalidate conversations list to update last message
                 queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+                
+                // Play notification sound if enabled and message is from someone else
+                const config = notificationConfigRef.current;
+                if (config?.soundEnabled !== false && 
+                    message.data?.senderId !== config?.currentUserId) {
+                  const sound = config?.notificationSound || "aim-classic";
+                  playNotificationSound(sound);
+                }
               }
               break;
             case "friend_request":
