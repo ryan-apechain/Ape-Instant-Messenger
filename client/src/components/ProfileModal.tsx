@@ -151,10 +151,18 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
     
     // For each contract, check ownership via Glyph (includes linked wallets)
     for (const contractAddress of uniqueContracts) {
+      // Get primary wallet NFTs for this contract (used as fallback)
+      const primaryContractNfts = nfts?.filter(
+        nft => nft.contractAddress.toLowerCase() === contractAddress.toLowerCase()
+      ) || [];
+      
+      let glyphCheckSucceeded = false;
+      
       try {
         const result = await checkOwnership({ contractAddress });
         
         if (result.result && result.tokens && result.tokens.length > 0) {
+          glyphCheckSucceeded = true;
           // Get NFT metadata for each owned token
           for (const token of result.tokens) {
             // Check if this token is from a linked wallet or delegated
@@ -213,13 +221,13 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
           }
         }
       } catch (e) {
-        // If ownership check fails for a contract, include primary wallet NFTs as-is
-        if (nfts) {
-          const contractNfts = nfts.filter(
-            nft => nft.contractAddress.toLowerCase() === contractAddress.toLowerCase()
-          );
-          allVerifiedNfts.push(...contractNfts.map(nft => ({ ...nft, verified: true })));
-        }
+        console.warn(`[NFT] Glyph check failed for ${contractAddress}:`, e);
+      }
+      
+      // Fallback: If Glyph check didn't find any tokens for this contract,
+      // but we have primary wallet NFTs, include them as verified
+      if (!glyphCheckSucceeded && primaryContractNfts.length > 0) {
+        allVerifiedNfts.push(...primaryContractNfts.map(nft => ({ ...nft, verified: true })));
       }
     }
     
