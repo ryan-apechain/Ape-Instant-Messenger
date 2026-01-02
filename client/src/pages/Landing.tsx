@@ -55,23 +55,33 @@ const testimonials = [
 
 export default function Landing() {
   const [, navigate] = useLocation();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, loginPending } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const [showProfileSetup, setShowProfileSetup] = useState(false);
+  const [hasNavigated, setHasNavigated] = useState(false);
 
-  // Show profile setup when authenticated but profile not complete
+  // Navigate to messenger when authenticated with complete profile
   useEffect(() => {
+    console.log("[Landing] Auth state:", { isAuthenticated, user: !!user, profileComplete: user?.isProfileComplete, loginPending, hasNavigated });
+    
+    if (hasNavigated) return;
+    
     if (isAuthenticated && user) {
       if (user.isProfileComplete) {
-        navigate("/messenger");
+        console.log("[Landing] Navigating to messenger");
+        setHasNavigated(true);
+        // Use setTimeout to ensure React has finished rendering
+        setTimeout(() => {
+          navigate("/messenger");
+        }, 0);
       } else {
         setShowProfileSetup(true);
       }
     } else {
       setShowProfileSetup(false);
     }
-  }, [isAuthenticated, user, navigate]);
+  }, [isAuthenticated, user, loginPending, navigate, hasNavigated]);
 
   const handleProfileComplete = () => {
     setShowProfileSetup(false);

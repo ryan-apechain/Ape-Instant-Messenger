@@ -12,6 +12,7 @@ interface AuthContextType {
   walletAddress: string | undefined;
   isConnected: boolean;
   sessionToken: string | null;
+  loginPending: boolean;
   login: () => Promise<void>;
   logout: () => void;
   updateUser: (updates: Partial<User>) => Promise<User>;
@@ -183,6 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         walletAddress: address,
         isConnected,
         sessionToken,
+        loginPending: loginMutation.isPending || isLoginInProgress,
         login,
         logout,
         updateUser,

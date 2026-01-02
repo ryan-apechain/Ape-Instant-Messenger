@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
 import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
@@ -15,10 +15,12 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import type { User, MessageWithSender, ConversationWithDetails } from "@shared/schema";
 import { format } from "date-fns";
-import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
 import { FeelsPicker, type Feel } from "@/components/FeelsPicker";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
+
+// Lazy load emoji picker to avoid "Invalid hook call" issues
+const Picker = lazy(() => import("@emoji-mart/react"));
 
 interface UserPreferencesData {
   userId: string;
@@ -1128,16 +1130,18 @@ export function ChatWindow({
                           )}
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <Picker
-                            data={data}
-                            onEmojiSelect={(emoji: any) => handleReactionSelect(emoji, msg.id)}
-                            theme={isDark ? "dark" : "light"}
-                            previewPosition="none"
-                            skinTonePosition="search"
-                            set="native"
-                            perLine={8}
-                            maxFrequentRows={2}
-                          />
+                          <Suspense fallback={<div className="p-4"><Loader2 className="animate-spin" /></div>}>
+                            <Picker
+                              data={data}
+                              onEmojiSelect={(emoji: any) => handleReactionSelect(emoji, msg.id)}
+                              theme={isDark ? "dark" : "light"}
+                              previewPosition="none"
+                              skinTonePosition="search"
+                              set="native"
+                              perLine={8}
+                              maxFrequentRows={2}
+                            />
+                          </Suspense>
                         </div>
                       )}
                     </div>
@@ -1283,16 +1287,18 @@ export function ChatWindow({
               </RetroButton>
               {showEmojiPicker && (
                 <div className="fixed md:absolute inset-x-0 md:inset-x-auto bottom-32 md:bottom-full left-1/2 md:left-0 -translate-x-1/2 md:translate-x-0 md:right-auto mb-1 z-50 flex justify-center md:block">
-                  <Picker
-                    data={data}
-                    onEmojiSelect={handleEmojiSelect}
-                    theme={isDark ? "dark" : "light"}
-                    previewPosition="none"
-                    skinTonePosition="search"
-                    set="native"
-                    perLine={8}
-                    maxFrequentRows={2}
-                  />
+                  <Suspense fallback={<div className="p-4 bg-card rounded"><Loader2 className="animate-spin" /></div>}>
+                    <Picker
+                      data={data}
+                      onEmojiSelect={handleEmojiSelect}
+                      theme={isDark ? "dark" : "light"}
+                      previewPosition="none"
+                      skinTonePosition="search"
+                      set="native"
+                      perLine={8}
+                      maxFrequentRows={2}
+                    />
+                  </Suspense>
                 </div>
               )}
             </div>
