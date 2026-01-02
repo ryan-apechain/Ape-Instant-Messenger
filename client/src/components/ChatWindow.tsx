@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause, Link2, Check, Shield } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -11,6 +11,7 @@ import { ThemeSettingsModal, THEME_STYLES } from "@/components/ThemeSettingsModa
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useWebSocket } from "@/hooks/use-websocket";
+import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import type { User, MessageWithSender, ConversationWithDetails } from "@shared/schema";
@@ -174,8 +175,10 @@ export function ChatWindow({
 }: ChatWindowProps) {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const { toast } = useToast();
   const isDark = theme === "dark";
   const [message, setMessage] = useState("");
+  const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
   const [formatting, setFormatting] = useState<FormattingState>({
     bold: false,
     italic: false,
@@ -872,11 +875,37 @@ export function ChatWindow({
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-sm font-bold truncate">{groupChatTitle}</div>
+                <div className="flex items-center gap-1">
+                  <div className="text-sm font-bold truncate">{groupChatTitle}</div>
+                  {conversation?.inviteCode && (
+                    <span title="Token-gated chat">
+                      <Shield className="w-3 h-3 text-aim-blue flex-shrink-0" />
+                    </span>
+                  )}
+                </div>
                 <div className="text-[11px] text-muted-foreground">
                   {groupParticipants.length + 1} members
                 </div>
               </div>
+              {conversation?.inviteCode && (
+                <RetroButton
+                  size="sm"
+                  onClick={async () => {
+                    const inviteLink = `${window.location.origin}/invite/${conversation.inviteCode}`;
+                    await navigator.clipboard.writeText(inviteLink);
+                    setInviteLinkCopied(true);
+                    setTimeout(() => setInviteLinkCopied(false), 2000);
+                    toast({
+                      title: "Invite link copied!",
+                      description: "Share it with token holders to join",
+                    });
+                  }}
+                  title="Copy invite link"
+                  data-testid="button-copy-invite-link"
+                >
+                  {inviteLinkCopied ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                </RetroButton>
+              )}
               <RetroButton
                 size="sm"
                 onClick={() => setShowThemeSettings(true)}
