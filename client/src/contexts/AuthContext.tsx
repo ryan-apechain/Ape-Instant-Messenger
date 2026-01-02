@@ -78,16 +78,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
+  // Track if we've attempted login for this address to prevent double attempts
+  const [loginAttempted, setLoginAttempted] = useState<string | null>(null);
+
   // Auto-login when wallet connects (Glyph handles the signature verification)
   useEffect(() => {
-    if (isConnected && address && !user && !loginMutation.isPending) {
-      loginMutation.mutate(address);
+    const attemptLogin = async () => {
+      if (isConnected && address && !user && !loginMutation.isPending && loginAttempted !== address) {
+        setLoginAttempted(address);
+        try {
+          await loginMutation.mutateAsync(address);
+        } catch (error) {
+          // Reset login attempted on error so user can try again
+          setLoginAttempted(null);
+        }
+      }
+    };
+    
+    if (isConnected && address && !user) {
+      attemptLogin();
     } else if (!isConnected) {
       setUser(null);
       setSessionToken(null);
+      setLoginAttempted(null);
       localStorage.removeItem(SESSION_TOKEN_KEY);
     }
-  }, [isConnected, address]);
+  }, [isConnected, address, user, loginMutation.isPending]);
 
   // Validate existing session on mount
   useEffect(() => {
