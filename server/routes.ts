@@ -782,7 +782,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
 
-      const { content, formatting, isEphemeral, ephemeralDurationMs, messageType } = req.body;
+      const { content, formatting, isEphemeral, ephemeralDurationMs, messageType, parentMessageId } = req.body;
       if (!content) {
         return res.status(400).json({ error: "Content required" });
       }
@@ -805,7 +805,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         messageType: messageType || "text",
         isEphemeral: !!isEphemeral,
         ephemeralExpiresAt,
+        parentMessageId: parentMessageId || null,
       });
+
+      // If this is a reply, increment the parent's reply count
+      if (parentMessageId) {
+        await storage.incrementReplyCount(parentMessageId);
+      }
       console.log("[DEBUG] Message created:", message.id);
 
       // Notify WebSocket clients
@@ -906,6 +912,126 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       const receipts = await storage.getMessageReadReceipts(req.params.messageId);
       return res.json(receipts);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Pin a message to a conversation
+  app.post("/api/conversations/:id/pin", authMiddleware, async (req, res) => {
+    try {
+      const userId = req.authSession!.userId;
+      const { messageId } = req.body;
+
+      if (!messageId) {
+        return res.status(400).json({ error: "messageId required" });
+      }
+
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      // Verify message belongs to this conversation
+      const message = await storage.getMessage(messageId);
+      if (!message || message.conversationId !== req.params.id) {
+        return res.status(400).json({ error: "Message not found in this conversation" });
+      }
+
+      const conversation = await storage.pinMessage(req.params.id, messageId);
+
+      // Notify WebSocket clients
+      const conv = await storage.getConversationWithDetails(req.params.id);
+      if (conv) {
+        const pinnedMessage = await storage.getPinnedMessage(req.params.id);
+        conv.participants.forEach((p: any) => {
+          const client = clients.get(p.visitorId);
+          if (client && client.ws.readyState === WebSocket.OPEN) {
+            client.ws.send(JSON.stringify({
+              type: "message_pinned",
+              data: { conversationId: req.params.id, pinnedMessage },
+            }));
+          }
+        });
+      }
+
+      return res.json(conversation);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Unpin a message from a conversation
+  app.post("/api/conversations/:id/unpin", authMiddleware, async (req, res) => {
+    try {
+      const userId = req.authSession!.userId;
+
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      const conversation = await storage.unpinMessage(req.params.id);
+
+      // Notify WebSocket clients
+      const conv = await storage.getConversationWithDetails(req.params.id);
+      if (conv) {
+        conv.participants.forEach((p: any) => {
+          const client = clients.get(p.userId);
+          if (client && client.ws.readyState === WebSocket.OPEN) {
+            client.ws.send(JSON.stringify({
+              type: "message_unpinned",
+              data: { conversationId: req.params.id },
+            }));
+          }
+        });
+      }
+
+      return res.json(conversation);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get pinned message for a conversation
+  app.get("/api/conversations/:id/pinned", authMiddleware, async (req, res) => {
+    try {
+      const userId = req.authSession!.userId;
+
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(userId, req.params.id);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      const pinnedMessage = await storage.getPinnedMessage(req.params.id);
+      return res.json(pinnedMessage || null);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get thread replies for a message
+  app.get("/api/messages/:messageId/replies", authMiddleware, async (req, res) => {
+    try {
+      const userId = req.authSession!.userId;
+
+      // Get the parent message to verify conversation membership
+      const message = await storage.getMessage(req.params.messageId);
+      if (!message) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+
+      // Verify user is a member of the conversation
+      const isMember = await isConversationMember(userId, message.conversationId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
+
+      const replies = await storage.getThreadReplies(req.params.messageId);
+      return res.json(replies);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
