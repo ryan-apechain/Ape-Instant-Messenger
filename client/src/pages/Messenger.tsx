@@ -27,7 +27,7 @@ interface UserPreferences {
 
 export default function Messenger() {
   const [, navigate] = useLocation();
-  const { user, isAuthenticated, isLoading, sessionToken } = useAuth();
+  const { user, isAuthenticated, isLoading, sessionToken, loginPending, isConnected: walletConnected } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   
@@ -65,10 +65,15 @@ export default function Messenger() {
   const initialCheckDone = useRef(false);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    // Don't redirect while:
+    // - Loading is in progress
+    // - Login mutation is pending
+    // - Wallet is connected but auth hasn't completed yet (race condition)
+    const isAuthenticating = walletConnected && !user && !sessionToken;
+    if (!isLoading && !loginPending && !isAuthenticating && !isAuthenticated) {
       navigate("/");
     }
-  }, [isAuthenticated, isLoading, navigate]);
+  }, [isAuthenticated, isLoading, loginPending, walletConnected, user, sessionToken, navigate]);
 
   // Only show profile modal if profile is incomplete AND this isn't the first mount
   // (Landing page handles initial profile setup)
