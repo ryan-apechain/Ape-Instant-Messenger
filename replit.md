@@ -57,6 +57,8 @@ Ape Instant Messenger is a nostalgic AOL Instant Messenger-style chat applicatio
    - Automatically includes NFTs from linked wallets and delegated NFTs
    - Ownership verified via Glyph's on-chain verification including delegation chains
    - Visual indicators for linked wallet and delegated NFTs
+   - Pre-seeded with 80+ popular ApeChain/Ethereum collections (BAYC, MAYC, Kodas, etc.)
+   - Known collections defined in `shared/collections.ts`
 
 ## Design Guidelines
 - **ApeChain Brand Colors**: Primary Blue (#1D3FE7), Dark Blue (#142B99), Light Blue (#E8EDFF)

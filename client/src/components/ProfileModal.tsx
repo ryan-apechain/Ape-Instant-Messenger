@@ -2,6 +2,7 @@ import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import { Camera, X, Check, Twitter, Send as Telegram, Mail, Upload, Loader2, Image as ImageIcon, Eye, EyeOff, Link2 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useGlyph, useGlyphOwnershipCheck } from "@use-glyph/sdk-react";
+import { KNOWN_COLLECTIONS, getCollectionName } from "@shared/collections";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { RetroInput } from "@/components/retro/RetroInput";
@@ -117,22 +118,28 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   });
 
   // Verify ownership through Glyph (includes linked wallets and delegates)
+  // Also checks known collections for NFTs in linked wallets
   const verifyOwnershipForContracts = useCallback(async (nfts: NFTAsset[]) => {
-    if (!nfts || nfts.length === 0) {
-      setVerifiedNfts([]);
-      return;
-    }
-
     // If checkOwnership is not available, just use the primary wallet NFTs
     if (!checkOwnership) {
-      setVerifiedNfts(nfts.map(nft => ({ ...nft, verified: true })));
+      if (nfts && nfts.length > 0) {
+        setVerifiedNfts(nfts.map(nft => ({ ...nft, verified: true })));
+      } else {
+        setVerifiedNfts([]);
+      }
       return;
     }
 
     setIsVerifyingOwnership(true);
     
-    // Get unique contract addresses
-    const contractSet = new Set(nfts.map(nft => nft.contractAddress));
+    // Get unique contract addresses from primary wallet NFTs
+    const contractSet = new Set(nfts?.map(nft => nft.contractAddress) || []);
+    
+    // Also add known collections to check for linked wallet NFTs
+    // Limit to first 20 known collections to avoid too many API calls
+    const priorityCollections = KNOWN_COLLECTIONS.slice(0, 20);
+    priorityCollections.forEach(c => contractSet.add(c.contractAddress));
+    
     const uniqueContracts = Array.from(contractSet);
     
     const allVerifiedNfts: VerifiedNFT[] = [];
@@ -155,21 +162,25 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
             }
             
             // Find matching NFT from primary list or create new entry
-            const existingNft = nfts.find(
+            const existingNft = nfts?.find(
               nft => nft.contractAddress.toLowerCase() === contractAddress.toLowerCase() && 
                      nft.tokenId === String(token.id)
             );
             
+            // Use known collection name if available
+            const knownCollectionName = getCollectionName(contractAddress);
+            
             if (existingNft) {
               allVerifiedNfts.push({
                 ...existingNft,
+                collection: knownCollectionName || existingNft.collection,
                 verified: true,
                 isLinked,
                 isDelegated,
                 ownerWallet: token.owner,
               });
             } else {
-              // NFT from linked wallet - fetch metadata
+              // NFT from linked wallet or known collection - fetch metadata
               try {
                 const metadataResponse = await fetch(`/api/nfts/metadata/${contractAddress}/${token.id}`, {
                   headers: {
@@ -184,7 +195,7 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                     tokenId: String(token.id),
                     name: metadata.name || `Token #${token.id}`,
                     image: metadata.image || "",
-                    collection: metadata.collection || "Unknown Collection",
+                    collection: knownCollectionName || metadata.collection || "Unknown Collection",
                     verified: true,
                     isLinked,
                     isDelegated,
@@ -199,10 +210,12 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
         }
       } catch (e) {
         // If ownership check fails for a contract, include primary wallet NFTs as-is
-        const contractNfts = nfts.filter(
-          nft => nft.contractAddress.toLowerCase() === contractAddress.toLowerCase()
-        );
-        allVerifiedNfts.push(...contractNfts.map(nft => ({ ...nft, verified: true })));
+        if (nfts) {
+          const contractNfts = nfts.filter(
+            nft => nft.contractAddress.toLowerCase() === contractAddress.toLowerCase()
+          );
+          allVerifiedNfts.push(...contractNfts.map(nft => ({ ...nft, verified: true })));
+        }
       }
     }
     
@@ -220,14 +233,13 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
     setIsVerifyingOwnership(false);
   }, [checkOwnership]);
 
-  // When primary NFTs load, verify ownership via Glyph
+  // When primary NFTs load (or finish loading), verify ownership via Glyph
+  // Also checks known collections for linked wallet NFTs even if primary wallet has none
   useEffect(() => {
-    if (primaryNfts && primaryNfts.length > 0 && pfpTab === "nft" && glyphReady) {
-      verifyOwnershipForContracts(primaryNfts);
-    } else if (primaryNfts && primaryNfts.length === 0) {
-      setVerifiedNfts([]);
+    if (pfpTab === "nft" && glyphReady && !isLoadingPrimaryNfts) {
+      verifyOwnershipForContracts(primaryNfts || []);
     }
-  }, [primaryNfts, pfpTab, glyphReady, verifyOwnershipForContracts]);
+  }, [primaryNfts, pfpTab, glyphReady, isLoadingPrimaryNfts, verifyOwnershipForContracts]);
 
   const isLoadingNfts = isLoadingPrimaryNfts || isVerifyingOwnership || isOwnershipCheckLoading;
   const nfts = verifiedNfts;
