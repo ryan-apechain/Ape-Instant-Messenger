@@ -299,7 +299,9 @@ export function ChatWindow({
 
   const bubbleColor = convPreferences?.customBubbleColor || userPreferences?.bubbleColor || "#1D3FE7";
   const chatTheme = convPreferences?.customTheme || userPreferences?.theme || "default";
-  const themeStyle = THEME_STYLES[chatTheme] || THEME_STYLES.default;
+  // For "default" theme, follow system light/dark mode
+  const effectiveTheme = chatTheme === "default" ? (isDark ? "dark" : "default") : chatTheme;
+  const themeStyle = THEME_STYLES[effectiveTheme] || THEME_STYLES.default;
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
