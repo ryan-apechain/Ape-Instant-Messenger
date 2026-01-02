@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { MessageCircle, Users, Coins, Lock, Code, ChevronRight } from "lucide-react";
+import { MessageCircle, Users, Coins, Lock, Code, ChevronRight, Shield, Mic, Timer, BarChart3, Palette, Bell } from "lucide-react";
 import { useAccount } from "wagmi";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { RetroWindow } from "@/components/retro/RetroWindow";
@@ -16,22 +16,52 @@ const features = [
   {
     icon: MessageCircle,
     title: "Instant Messaging",
-    description: "Chat with friends in real-time with rich text formatting and emojis",
+    description: "Chat with friends in real-time with rich text formatting, emojis, GIFs, and Otherside Feels stickers",
   },
   {
     icon: Users,
     title: "Buddy Lists",
-    description: "Organize your friends into custom categories just like the good old days",
+    description: "Organize your friends into custom categories with suggested buddies and user discovery",
   },
   {
     icon: Coins,
     title: "Crypto Tipping",
-    description: "Send crypto tips and NFTs directly in your conversations on ApeChain",
+    description: "Send APE crypto tips directly in your conversations on ApeChain",
   },
   {
     icon: Lock,
     title: "Web3 Native",
-    description: "Sign in with your wallet - no passwords, no hassle",
+    description: "Sign in with your wallet and use NFT profile pictures - no passwords needed",
+  },
+  {
+    icon: Shield,
+    title: "Token-Gated Chats",
+    description: "Create exclusive group chats requiring ERC20, ERC721, or ERC1155 token ownership",
+  },
+  {
+    icon: Mic,
+    title: "Voice Messages",
+    description: "Record and send voice notes with waveform visualization",
+  },
+  {
+    icon: Timer,
+    title: "Ephemeral Messages",
+    description: "Send disappearing messages that auto-delete after a set time",
+  },
+  {
+    icon: BarChart3,
+    title: "Polls & Reactions",
+    description: "Create polls in chats and react to messages with emoji reactions",
+  },
+  {
+    icon: Palette,
+    title: "Custom Themes",
+    description: "Personalize your chat with custom colors, bubbles, and notification sounds",
+  },
+  {
+    icon: Bell,
+    title: "Scheduled Messages",
+    description: "Schedule messages to be sent at a specific time",
   },
 ];
 

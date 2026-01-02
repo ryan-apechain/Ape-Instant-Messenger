@@ -21,7 +21,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 
-import { UserPlus, MessagesSquare, Wifi } from "lucide-react";
+import { UserPlus, MessagesSquare, Wifi, Shield, Mic, Timer, BarChart3, Settings, Bell } from "lucide-react";
 
 const navItems = [
   { id: "getting-started", title: "Getting Started", icon: Book },
@@ -29,7 +29,12 @@ const navItems = [
   { id: "users", title: "Users API", icon: Users },
   { id: "friends", title: "Friends API", icon: UserPlus },
   { id: "conversations", title: "Conversations", icon: MessagesSquare },
+  { id: "token-gated", title: "Token-Gated Chats", icon: Shield },
   { id: "messaging", title: "Messages API", icon: MessageCircle },
+  { id: "polls", title: "Polls API", icon: BarChart3 },
+  { id: "voice-messages", title: "Voice Messages", icon: Mic },
+  { id: "scheduled", title: "Scheduled Messages", icon: Timer },
+  { id: "preferences", title: "User Preferences", icon: Settings },
   { id: "websocket", title: "WebSocket Events", icon: Wifi },
   { id: "tipping", title: "Crypto Tipping", icon: Coins },
   { id: "webhooks", title: "Webhooks", icon: Zap },
@@ -217,13 +222,19 @@ function App() {
                     <li>Glyph wallet authentication on ApeChain</li>
                     <li>Real-time messaging with WebSocket support</li>
                     <li>1-on-1 and group chat conversations</li>
+                    <li>Token-gated chats (ERC20, ERC721, ERC1155)</li>
                     <li>NFT profile picture verification</li>
                     <li>Crypto tipping with APE tokens</li>
                     <li>Rich text formatting (bold, italic, colors)</li>
-                    <li>Emoji reactions and GIF support</li>
+                    <li>Emoji reactions, GIF support, and Otherside Feels stickers</li>
+                    <li>Voice messages with waveform visualization</li>
+                    <li>Ephemeral/disappearing messages</li>
+                    <li>In-chat polls with voting</li>
+                    <li>Scheduled messages</li>
+                    <li>Custom chat themes and notification sounds</li>
                     <li>Read receipts with privacy toggle</li>
                     <li>Buddy list with friend categories</li>
-                    <li>User discovery and search</li>
+                    <li>Suggested buddies and user discovery</li>
                     <li>Typing indicators</li>
                   </ul>
                 </div>
@@ -775,6 +786,373 @@ Response: Conversation object with participants`}
               </RetroWindow>
             )}
 
+            {activeSection === "token-gated" && (
+              <RetroWindow title="Token-Gated Chats" showControls={false}>
+                <div className={cn("p-6", isDark ? "bg-[#2a2a2a]" : "bg-white")}>
+                  <h1 className="text-xl font-bold mb-4">Token-Gated Chats</h1>
+                  <p className="text-sm text-muted-foreground mb-6">
+                    Create exclusive group chats that require ownership of specific tokens (ERC20, ERC721, or ERC1155) on ApeChain.
+                  </p>
+
+                  <h2 className="text-lg font-bold mb-3">Create Token-Gated Chat</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`POST /api/conversations/token-gated
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Request:
+{
+  "name": "Holder's Lounge",
+  "tokenAddress": "0x...",
+  "tokenStandard": "erc20", // erc20, erc721, or erc1155
+  "tokenId": "1", // required for erc1155
+  "minBalance": "1000000000000000000" // in wei for erc20
+}
+
+Response:
+{
+  "id": "conv-uuid",
+  "name": "Holder's Lounge",
+  "inviteLink": "/invite/abc123",
+  "tokenAddress": "0x...",
+  "tokenStandard": "erc20",
+  "minBalance": "1000000000000000000"
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Get Invite Details</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`GET /api/invite/:code
+
+Response:
+{
+  "conversationId": "conv-uuid",
+  "name": "Holder's Lounge",
+  "tokenAddress": "0x...",
+  "tokenStandard": "erc20",
+  "tokenName": "ApeCoin",
+  "tokenSymbol": "APE",
+  "minBalance": "1000000000000000000",
+  "memberCount": 15
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Join Token-Gated Chat</h2>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    User's token balance is verified on-chain before joining:
+                  </p>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`POST /api/invite/:code/join
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Response:
+{
+  "success": true,
+  "conversationId": "conv-uuid"
+}
+
+// If token requirement not met:
+{
+  "error": "Insufficient token balance"
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Access Revocation</h2>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Token ownership is validated periodically. When a user no longer holds the required tokens,
+                    they receive a WebSocket event and are removed from the chat:
+                  </p>
+
+                  <CodeBlock
+                    language="javascript"
+                    code={`// WebSocket event when access is revoked
+{
+  "type": "membership_revoked",
+  "conversationId": "conv-uuid",
+  "reason": "Token requirement no longer met",
+  "tokenName": "ApeCoin"
+}`}
+                  />
+                </div>
+              </RetroWindow>
+            )}
+
+            {activeSection === "polls" && (
+              <RetroWindow title="Polls API" showControls={false}>
+                <div className={cn("p-6", isDark ? "bg-[#2a2a2a]" : "bg-white")}>
+                  <h1 className="text-xl font-bold mb-4">Polls API</h1>
+                  <p className="text-sm text-muted-foreground mb-6">
+                    Create interactive polls within chat conversations for group decisions and feedback.
+                  </p>
+
+                  <h2 className="text-lg font-bold mb-3">Create Poll</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`POST /api/polls
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Request:
+{
+  "conversationId": "conv-uuid",
+  "question": "Where should we meet?",
+  "options": ["Coffee Shop", "Park", "Online"],
+  "allowMultiple": false
+}
+
+Response:
+{
+  "messageId": "msg-uuid",
+  "pollId": "poll-uuid"
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Get Poll</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`GET /api/messages/:messageId/poll
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Response:
+{
+  "id": "poll-uuid",
+  "question": "Where should we meet?",
+  "allowMultiple": false,
+  "options": [
+    { "id": "opt1", "label": "Coffee Shop", "votes": 5, "votedByMe": true },
+    { "id": "opt2", "label": "Park", "votes": 3, "votedByMe": false },
+    { "id": "opt3", "label": "Online", "votes": 2, "votedByMe": false }
+  ],
+  "totalVotes": 10
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Vote on Poll</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`POST /api/polls/:optionId/vote
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Response: { "success": true }
+
+// Remove vote:
+DELETE /api/polls/:optionId/vote
+Header: X-Session-Token: YOUR_SESSION_TOKEN`}
+                  />
+                </div>
+              </RetroWindow>
+            )}
+
+            {activeSection === "voice-messages" && (
+              <RetroWindow title="Voice Messages" showControls={false}>
+                <div className={cn("p-6", isDark ? "bg-[#2a2a2a]" : "bg-white")}>
+                  <h1 className="text-xl font-bold mb-4">Voice Messages</h1>
+                  <p className="text-sm text-muted-foreground mb-6">
+                    Record and send voice messages with waveform visualization stored in object storage.
+                  </p>
+
+                  <h2 className="text-lg font-bold mb-3">Request Upload URL</h2>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Get a signed URL for uploading voice audio:
+                  </p>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`POST /api/voice-messages/request-url
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Request:
+{
+  "conversationId": "conv-uuid",
+  "duration": 15.5, // in seconds
+  "mimeType": "audio/webm"
+}
+
+Response:
+{
+  "uploadUrl": "https://storage.../signed-url",
+  "objectKey": "voice/conv-uuid/msg-uuid.webm"
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Create Voice Message</h2>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    After uploading audio, create the message:
+                  </p>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`POST /api/voice-messages
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Request:
+{
+  "conversationId": "conv-uuid",
+  "objectKey": "voice/conv-uuid/msg-uuid.webm",
+  "duration": 15.5,
+  "waveform": [0.1, 0.3, 0.8, 0.5, ...] // normalized amplitudes
+}
+
+Response: Message object with voiceUrl`}
+                  />
+                </div>
+              </RetroWindow>
+            )}
+
+            {activeSection === "scheduled" && (
+              <RetroWindow title="Scheduled Messages" showControls={false}>
+                <div className={cn("p-6", isDark ? "bg-[#2a2a2a]" : "bg-white")}>
+                  <h1 className="text-xl font-bold mb-4">Scheduled Messages</h1>
+                  <p className="text-sm text-muted-foreground mb-6">
+                    Schedule messages to be sent at a specific time in the future.
+                  </p>
+
+                  <h2 className="text-lg font-bold mb-3">Schedule a Message</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`POST /api/scheduled
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Request:
+{
+  "conversationId": "conv-uuid",
+  "content": "Happy Birthday!",
+  "scheduledAt": "2024-01-20T09:00:00Z",
+  "formatting": { "bold": true }
+}
+
+Response:
+{
+  "id": "sched-uuid",
+  "content": "Happy Birthday!",
+  "scheduledAt": "2024-01-20T09:00:00Z",
+  "status": "pending"
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Get Scheduled Messages</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`GET /api/scheduled
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Response:
+[
+  {
+    "id": "sched-uuid",
+    "conversationId": "conv-uuid",
+    "content": "Happy Birthday!",
+    "scheduledAt": "2024-01-20T09:00:00Z",
+    "status": "pending"
+  }
+]`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Cancel Scheduled Message</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`DELETE /api/scheduled/:id
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Response: { "success": true }`}
+                  />
+                </div>
+              </RetroWindow>
+            )}
+
+            {activeSection === "preferences" && (
+              <RetroWindow title="User Preferences" showControls={false}>
+                <div className={cn("p-6", isDark ? "bg-[#2a2a2a]" : "bg-white")}>
+                  <h1 className="text-xl font-bold mb-4">User Preferences</h1>
+                  <p className="text-sm text-muted-foreground mb-6">
+                    Customize chat appearance with themes, bubble colors, and notification sounds.
+                  </p>
+
+                  <h2 className="text-lg font-bold mb-3">Get Preferences</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`GET /api/preferences
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Response:
+{
+  "userId": "user-uuid",
+  "theme": "aim-classic",
+  "bubbleColor": "#1D3FE7",
+  "soundEnabled": true,
+  "notificationSound": "aim-classic"
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Update Preferences</h2>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`PATCH /api/preferences
+Header: X-Session-Token: YOUR_SESSION_TOKEN
+
+Request:
+{
+  "theme": "dark-mode",
+  "bubbleColor": "#FF5722",
+  "soundEnabled": true,
+  "notificationSound": "gentle-chime"
+}
+
+Response: Updated preferences object`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Conversation-Specific Preferences</h2>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Override global settings for specific conversations:
+                  </p>
+
+                  <CodeBlock
+                    language="bash"
+                    code={`GET /api/conversations/:id/preferences
+PATCH /api/conversations/:id/preferences
+
+Request:
+{
+  "customTheme": "ocean-blue",
+  "customBubbleColor": "#00BCD4",
+  "notificationSound": "bubble-pop",
+  "muted": false
+}`}
+                  />
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Available Themes</h2>
+                  <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
+                    <li><code>aim-classic</code> - Classic AIM blue</li>
+                    <li><code>dark-mode</code> - Dark theme</li>
+                    <li><code>ocean-blue</code> - Ocean blues</li>
+                    <li><code>forest-green</code> - Forest greens</li>
+                    <li><code>sunset-orange</code> - Warm sunset tones</li>
+                  </ul>
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Notification Sounds</h2>
+                  <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
+                    <li><code>aim-classic</code> - Classic AIM door sound</li>
+                    <li><code>gentle-chime</code> - Soft chime</li>
+                    <li><code>bubble-pop</code> - Bubble pop</li>
+                    <li><code>digital-blip</code> - Digital notification</li>
+                    <li><code>none</code> - Silent</li>
+                  </ul>
+                </div>
+              </RetroWindow>
+            )}
+
             {activeSection === "tipping" && (
               <RetroWindow title="Crypto Tipping" showControls={false}>
                 <div className={cn("p-6", isDark ? "bg-[#2a2a2a]" : "bg-white")}>
@@ -866,6 +1244,10 @@ function TipButton({ recipientId, conversationId }) {
                     <li><code>message.created</code> - New message sent</li>
                     <li><code>message.reaction</code> - Reaction added to message</li>
                     <li><code>message.read</code> - Messages marked as read</li>
+                    <li><code>message.voice</code> - Voice message sent</li>
+                    <li><code>message.scheduled</code> - Scheduled message delivered</li>
+                    <li><code>poll.created</code> - New poll created</li>
+                    <li><code>poll.voted</code> - Vote cast on poll</li>
                     <li><code>tip.created</code> - Crypto tip initiated</li>
                     <li><code>tip.confirmed</code> - Crypto tip confirmed on-chain</li>
                     <li><code>user.status_changed</code> - User online status changed</li>
@@ -873,6 +1255,8 @@ function TipButton({ recipientId, conversationId }) {
                     <li><code>friend.request</code> - Friend request received</li>
                     <li><code>friend.accepted</code> - Friend request accepted</li>
                     <li><code>conversation.created</code> - New conversation created</li>
+                    <li><code>conversation.token_gated</code> - Token-gated chat created</li>
+                    <li><code>membership.revoked</code> - User removed from token-gated chat</li>
                   </ul>
 
                   <h2 className="text-lg font-bold mb-3">Webhook Payload</h2>
@@ -996,6 +1380,60 @@ function TipButton({ recipientId, conversationId }) {
                         Hook for fetching NFTs for profile pictures. Returns: nfts, isLoading
                       </p>
                     </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">usePolls(conversationId)</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Hook for creating polls and voting. Returns: createPoll, vote, removeVote
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">useVoiceMessages()</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Hook for recording and sending voice messages. Returns: startRecording, stopRecording, isRecording, sendVoice
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">useScheduledMessages()</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Hook for scheduling future messages. Returns: scheduled, scheduleMessage, cancelScheduled
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">usePreferences()</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Hook for user preferences and themes. Returns: preferences, updatePreferences
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">useTokenGatedChat()</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Hook for creating and joining token-gated chats. Returns: createTokenGatedChat, joinWithCode, verifyOwnership
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">useEphemeralMessages()</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Hook for sending disappearing messages. Returns: sendEphemeral, setExpiry, remainingTime
+                      </p>
+                    </div>
                   </div>
 
                   <h2 className="text-lg font-bold mb-3 mt-6">Components</h2>
@@ -1043,6 +1481,42 @@ function TipButton({ recipientId, conversationId }) {
                       <code className="text-xs font-mono font-bold">&lt;TipButton&gt;</code>
                       <p className="text-xs text-muted-foreground mt-1">
                         Crypto tipping button. Props: recipientId, conversationId
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">&lt;VoiceRecorder&gt;</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Voice message recording UI. Props: conversationId, onSend, maxDuration
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">&lt;PollCreator&gt;</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Poll creation interface. Props: conversationId, onCreated
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">&lt;TokenGateModal&gt;</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Token-gated chat creation. Props: onCreated, supportedTokens
+                      </p>
+                    </div>
+                    <div className={cn(
+                      "p-3 border rounded-none",
+                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
+                    )}>
+                      <code className="text-xs font-mono font-bold">&lt;FeelsSticker&gt;</code>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Otherside Feels sticker picker. Props: onSelect, tokenIds
                       </p>
                     </div>
                   </div>
