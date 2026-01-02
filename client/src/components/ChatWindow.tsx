@@ -299,8 +299,10 @@ export function ChatWindow({
 
   const bubbleColor = convPreferences?.customBubbleColor || userPreferences?.bubbleColor || "#1D3FE7";
   const chatTheme = convPreferences?.customTheme || userPreferences?.theme || "default";
-  // For "default" theme, follow system light/dark mode
-  const effectiveTheme = chatTheme === "default" ? (isDark ? "dark" : "default") : chatTheme;
+  // For "default" or "dark" themes, follow system light/dark mode
+  // Only specialty themes (classic, matrix, ocean) are fixed regardless of system theme
+  const specialtyThemes = ["classic", "matrix", "ocean"];
+  const effectiveTheme = specialtyThemes.includes(chatTheme) ? chatTheme : (isDark ? "dark" : "default");
   const themeStyle = THEME_STYLES[effectiveTheme] || THEME_STYLES.default;
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
