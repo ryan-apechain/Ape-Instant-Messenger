@@ -83,8 +83,8 @@ async function fetchTokenMetadata(tokenId: number): Promise<any | null> {
     const hexId = tokenId.toString(16).padStart(64, "0");
     const resolvedUri = (uri as string).replace("{id}", hexId);
 
-    // Convert IPFS URI to HTTP if needed - use dweb.link gateway for reliability
-    const httpUri = resolvedUri.replace("ipfs://", "https://dweb.link/ipfs/");
+    // Convert IPFS URI to HTTP if needed - use nftstorage.link gateway for NFT assets
+    const httpUri = resolvedUri.replace("ipfs://", "https://nftstorage.link/ipfs/");
 
     // Fetch metadata
     const response = await fetch(httpUri, { 
@@ -156,15 +156,15 @@ export async function getUserFeels(walletAddress: string): Promise<Feel[]> {
       const metadata = await fetchTokenMetadata(tokenId);
       
       if (metadata) {
-        // Convert IPFS image URLs to HTTP - use dweb.link gateway for reliability
+        // Convert IPFS image URLs to HTTP - use nftstorage.link gateway for NFT assets
         let imageUrl = metadata.image || metadata.animation_url || "";
         if (imageUrl.startsWith("ipfs://")) {
-          imageUrl = imageUrl.replace("ipfs://", "https://dweb.link/ipfs/");
+          imageUrl = imageUrl.replace("ipfs://", "https://nftstorage.link/ipfs/");
         }
 
         let animationUrl = metadata.animation_url || "";
         if (animationUrl.startsWith("ipfs://")) {
-          animationUrl = animationUrl.replace("ipfs://", "https://dweb.link/ipfs/");
+          animationUrl = animationUrl.replace("ipfs://", "https://nftstorage.link/ipfs/");
         }
 
         feels.push({
@@ -192,12 +192,12 @@ export async function getAllAvailableFeels(): Promise<Feel[]> {
     if (metadata) {
       let imageUrl = metadata.image || metadata.animation_url || "";
       if (imageUrl.startsWith("ipfs://")) {
-        imageUrl = imageUrl.replace("ipfs://", "https://dweb.link/ipfs/");
+        imageUrl = imageUrl.replace("ipfs://", "https://nftstorage.link/ipfs/");
       }
 
       let animationUrl = metadata.animation_url || "";
       if (animationUrl.startsWith("ipfs://")) {
-        animationUrl = animationUrl.replace("ipfs://", "https://dweb.link/ipfs/");
+        animationUrl = animationUrl.replace("ipfs://", "https://nftstorage.link/ipfs/");
       }
 
       feels.push({
