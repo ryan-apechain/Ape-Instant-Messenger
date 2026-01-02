@@ -4,7 +4,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 
 interface RetroButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "default" | "primary" | "ghost";
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "icon";
   children: ReactNode;
 }
 
@@ -29,6 +29,7 @@ export function RetroButton({
     sm: "px-2 py-0.5 text-[10px]",
     md: "px-4 py-1 text-xs",
     lg: "px-6 py-2 text-sm",
+    icon: "p-1.5",
   };
 
   const variantStyles = {

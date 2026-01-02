@@ -1006,16 +1006,16 @@ export function ChatWindow({
                           isVoting={votePollMutation.isPending}
                           isDark={isDark}
                         />
-                      ) : msg.messageType === "feel" && msg.formatting?.feelImageUrl ? (
+                      ) : msg.messageType === "feel" && (msg.formatting as any)?.feelImageUrl ? (
                         <div className="flex flex-col items-center gap-1">
                           <img 
-                            src={msg.formatting.feelImageUrl} 
-                            alt={msg.formatting.feelName || "Feels sticker"} 
+                            src={(msg.formatting as any).feelImageUrl} 
+                            alt={(msg.formatting as any).feelName || "Feels sticker"} 
                             className="w-24 h-24 object-contain"
                             loading="lazy"
                           />
                           <span className="text-[10px] text-muted-foreground">
-                            {msg.formatting.feelName}
+                            {(msg.formatting as any).feelName}
                           </span>
                         </div>
                       ) : msg.messageType === "voice" && msg.voiceMessage ? (
@@ -1046,7 +1046,7 @@ export function ChatWindow({
                           <div className="flex flex-col">
                             <span className="text-xs">Voice Message</span>
                             <span className="text-[10px] text-muted-foreground">
-                              {Math.floor(msg.voiceMessage.duration / 60)}:{(msg.voiceMessage.duration % 60).toString().padStart(2, '0')}
+                              {Math.floor((msg.voiceMessage.durationMs || 0) / 60000)}:{(Math.floor((msg.voiceMessage.durationMs || 0) / 1000) % 60).toString().padStart(2, '0')}
                             </span>
                           </div>
                           <audio
@@ -1206,54 +1206,50 @@ export function ChatWindow({
           isDark ? "border-[#404040]" : "border-[#c0c0c0]"
         )}>
           <div className={cn(
-            "flex flex-wrap items-center gap-1 px-2 py-1 border-b",
+            "flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b",
             isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#e8e8e8]"
           )}>
             <RetroButton
-              size="sm"
               variant={formatting.bold ? "primary" : "default"}
               onClick={() => toggleFormatting("bold")}
               data-testid="button-format-bold"
             >
-              <Bold className="w-3 h-3" />
+              <Bold className="w-4 h-4" />
             </RetroButton>
             <RetroButton
-              size="sm"
               variant={formatting.italic ? "primary" : "default"}
               onClick={() => toggleFormatting("italic")}
               data-testid="button-format-italic"
             >
-              <Italic className="w-3 h-3" />
+              <Italic className="w-4 h-4" />
             </RetroButton>
             <RetroButton
-              size="sm"
               variant={formatting.underline ? "primary" : "default"}
               onClick={() => toggleFormatting("underline")}
               data-testid="button-format-underline"
             >
-              <Underline className="w-3 h-3" />
+              <Underline className="w-4 h-4" />
             </RetroButton>
-            <div className="w-px h-5 bg-border mx-0.5" />
-            <div className="w-7 h-7 flex items-center justify-center">
+            <div className="w-px h-6 bg-border mx-0.5" />
+            <div className="w-8 h-8 flex items-center justify-center">
               <input
                 type="color"
                 value={formatting.color}
                 onChange={(e) => setFormatting((prev) => ({ ...prev, color: e.target.value }))}
-                className="w-5 h-5 border-none cursor-pointer"
+                className="w-6 h-6 border-none cursor-pointer"
                 title="Text color"
                 data-testid="input-text-color"
               />
             </div>
-            <div className="w-px h-5 bg-border mx-0.5" />
-            <div className="relative flex items-center gap-0.5">
+            <div className="w-px h-6 bg-border mx-0.5" />
+            <div className="relative flex items-center gap-1">
               <RetroButton
-                size="sm"
                 variant={ephemeralMode ? "primary" : "default"}
                 onClick={() => setEphemeralMode(!ephemeralMode)}
                 title={ephemeralMode ? "Ephemeral mode ON - messages will auto-delete" : "Enable ephemeral messages"}
                 data-testid="button-ephemeral-toggle"
               >
-                <Timer className="w-3 h-3" />
+                <Timer className="w-4 h-4" />
               </RetroButton>
               {ephemeralMode && (
                 <select
@@ -1274,17 +1270,16 @@ export function ChatWindow({
                 </select>
               )}
             </div>
-            <div className="w-px h-5 bg-border mx-0.5" />
+            <div className="w-px h-6 bg-border mx-0.5" />
             <div className="relative">
               <RetroButton
-                size="sm"
                 onClick={() => {
                   setShowEmojiPicker(!showEmojiPicker);
                   setShowGifPicker(false);
                 }}
                 data-testid="button-emoji-picker"
               >
-                <Smile className="w-3 h-3" />
+                <Smile className="w-4 h-4" />
               </RetroButton>
               {showEmojiPicker && (
                 <div className="fixed md:absolute inset-x-0 md:inset-x-auto bottom-32 md:bottom-full left-1/2 md:left-0 -translate-x-1/2 md:translate-x-0 md:right-auto mb-1 z-50 flex justify-center md:block">
@@ -1303,14 +1298,13 @@ export function ChatWindow({
             </div>
             <div className="relative">
               <RetroButton
-                size="sm"
                 onClick={() => {
                   setShowGifPicker(!showGifPicker);
                   setShowEmojiPicker(false);
                 }}
                 data-testid="button-gif-picker"
               >
-                <Image className="w-3 h-3" />
+                <Image className="w-4 h-4" />
               </RetroButton>
               {showGifPicker && (
                 <div className={cn(
@@ -1373,16 +1367,15 @@ export function ChatWindow({
               )}
             </div>
             <RetroButton
-              size="sm"
               onClick={() => imageInputRef.current?.click()}
               disabled={isUploadingImage}
               data-testid="button-attach-image"
               title="Attach image"
             >
               {isUploadingImage ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Paperclip className="w-3 h-3" />
+                <Paperclip className="w-4 h-4" />
               )}
             </RetroButton>
             <input
@@ -1394,16 +1387,14 @@ export function ChatWindow({
               data-testid="input-image-file"
             />
             <RetroButton
-              size="sm"
               onClick={() => setShowPollModal(true)}
               data-testid="button-create-poll"
               title="Create a poll"
             >
-              <BarChart3 className="w-3 h-3" />
+              <BarChart3 className="w-4 h-4" />
             </RetroButton>
             <div className="relative">
               <RetroButton
-                size="sm"
                 onClick={() => {
                   setShowFeelsPicker(!showFeelsPicker);
                   setShowEmojiPicker(false);
@@ -1412,7 +1403,7 @@ export function ChatWindow({
                 data-testid="button-feels-picker"
                 title="Send Feels stickers"
               >
-                <Sparkles className="w-3 h-3" />
+                <Sparkles className="w-4 h-4" />
               </RetroButton>
               <FeelsPicker
                 isOpen={showFeelsPicker}
@@ -1421,21 +1412,19 @@ export function ChatWindow({
               />
             </div>
             <RetroButton
-              size="sm"
               onClick={() => setShowScheduleModal(true)}
               disabled={!message.trim()}
               data-testid="button-schedule-message"
               title="Schedule message"
             >
-              <CalendarClock className="w-3 h-3" />
+              <CalendarClock className="w-4 h-4" />
             </RetroButton>
             <RetroButton
-              size="sm"
               onClick={() => setShowVoiceRecorder(true)}
               data-testid="button-voice-recorder"
               title="Record voice message"
             >
-              <Mic className="w-3 h-3" />
+              <Mic className="w-4 h-4" />
             </RetroButton>
           </div>
 
