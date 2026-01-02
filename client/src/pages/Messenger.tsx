@@ -156,7 +156,11 @@ export default function Messenger() {
     setMobileView('chat');
   };
 
-  if (isLoading) {
+  // Show loading while authentication is in progress
+  const isAuthenticating = walletConnected && !user && !sessionToken;
+  const showLoading = isLoading || loginPending || isAuthenticating || (!isAuthenticated && !isLoading);
+  
+  if (showLoading) {
     return (
       <div className={cn(
         "h-screen flex items-center justify-center",
