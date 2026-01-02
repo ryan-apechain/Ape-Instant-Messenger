@@ -31,6 +31,8 @@ export default function Messenger() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
   
+  console.log("[Messenger] Render state:", { isAuthenticated, isLoading, user: !!user, sessionToken: !!sessionToken });
+  
   // Fetch user preferences for notification sounds
   const { data: userPreferences } = useQuery<UserPreferences>({
     queryKey: ["/api/preferences"],
