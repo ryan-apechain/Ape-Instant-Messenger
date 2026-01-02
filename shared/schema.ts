@@ -51,6 +51,8 @@ export const conversations = pgTable("conversations", {
   // Token gating fields
   isTokenGated: boolean("is_token_gated").default(false).notNull(),
   inviteCode: varchar("invite_code", { length: 50 }).unique(),
+  // Pinned message
+  pinnedMessageId: varchar("pinned_message_id", { length: 255 }),
 });
 
 // Token gate configuration for conversations
@@ -89,6 +91,9 @@ export const messages = pgTable("messages", {
   ephemeralExpiresAt: timestamp("ephemeral_expires_at"),
   readAt: timestamp("read_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  // Threading - reply to a parent message
+  parentMessageId: varchar("parent_message_id", { length: 255 }),
+  replyCount: integer("reply_count").default(0).notNull(),
 });
 
 // Message reactions
