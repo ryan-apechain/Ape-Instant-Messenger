@@ -237,6 +237,7 @@ export default function Invite() {
 
               <p className="text-xs text-center text-muted-foreground">
                 Your token ownership will be verified on ApeChain
+                {" "}(including linked wallets via Glyph)
               </p>
             </div>
           )}

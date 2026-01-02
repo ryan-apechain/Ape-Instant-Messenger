@@ -18,6 +18,7 @@ export const users = pgTable("users", {
   nftPfpContract: varchar("nft_pfp_contract", { length: 255 }),
   nftPfpTokenId: varchar("nft_pfp_token_id", { length: 255 }),
   readReceiptsEnabled: boolean("read_receipts_enabled").default(true).notNull(),
+  linkedWallets: text("linked_wallets").array(), // Glyph-linked wallets for token-gated access
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

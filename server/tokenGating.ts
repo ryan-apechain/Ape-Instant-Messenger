@@ -53,11 +53,93 @@ function getCacheKey(walletAddress: string, config: TokenGateConfig): string {
   return `${walletAddress.toLowerCase()}-${config.contractAddress.toLowerCase()}-${config.tokenStandard}-${config.tokenId || ''}-${config.minBalance}`;
 }
 
-export async function verifyTokenAccess(
+// Check balance for a single wallet
+async function checkWalletBalance(
   walletAddress: string,
   config: TokenGateConfig
+): Promise<bigint> {
+  const address = walletAddress as Address;
+  const contractAddress = config.contractAddress as Address;
+  
+  switch (config.tokenStandard) {
+    case 'erc20': {
+      return await publicClient.readContract({
+        address: contractAddress,
+        abi: ERC20_ABI,
+        functionName: 'balanceOf',
+        args: [address],
+      });
+    }
+
+    case 'erc721': {
+      if (config.tokenId) {
+        try {
+          const owner = await publicClient.readContract({
+            address: contractAddress,
+            abi: ERC721_ABI,
+            functionName: 'ownerOf',
+            args: [BigInt(config.tokenId)],
+          });
+          return owner.toLowerCase() === address.toLowerCase() ? BigInt(1) : BigInt(0);
+        } catch {
+          return BigInt(0);
+        }
+      } else {
+        return await publicClient.readContract({
+          address: contractAddress,
+          abi: ERC721_ABI,
+          functionName: 'balanceOf',
+          args: [address],
+        });
+      }
+    }
+
+    case 'erc1155': {
+      const tokenId = config.tokenId ? BigInt(config.tokenId) : BigInt(0);
+      return await publicClient.readContract({
+        address: contractAddress,
+        abi: ERC1155_ABI,
+        functionName: 'balanceOf',
+        args: [address, tokenId],
+      });
+    }
+    
+    default:
+      return BigInt(0);
+  }
+}
+
+// Validate wallet address format
+function isValidAddress(address: string): boolean {
+  return typeof address === 'string' && /^0x[a-fA-F0-9]{40}$/i.test(address);
+}
+
+export async function verifyTokenAccess(
+  walletAddress: string,
+  config: TokenGateConfig,
+  linkedWallets?: string[] | null
 ): Promise<VerificationResult> {
-  const cacheKey = getCacheKey(walletAddress, config);
+  // Validate primary wallet
+  if (!isValidAddress(walletAddress)) {
+    return {
+      hasAccess: false,
+      balance: '0',
+      requiredBalance: config.minBalance,
+    };
+  }
+
+  // Filter and dedupe linked wallets, excluding primary wallet
+  const validLinkedWallets = linkedWallets
+    ? Array.from(new Set(
+        linkedWallets
+          .filter(w => isValidAddress(w) && w.toLowerCase() !== walletAddress.toLowerCase())
+          .map(w => w.toLowerCase())
+      ))
+    : [];
+
+  // Create cache key that includes linked wallets
+  const allWallets = [walletAddress.toLowerCase(), ...validLinkedWallets].sort();
+  const cacheKey = `${allWallets.join(',')}-${config.contractAddress.toLowerCase()}-${config.tokenStandard}-${config.tokenId || ''}-${config.minBalance}`;
   const cached = verificationCache.get(cacheKey);
   
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
@@ -65,61 +147,29 @@ export async function verifyTokenAccess(
   }
 
   try {
-    const address = walletAddress as Address;
-    const contractAddress = config.contractAddress as Address;
-    let balance: bigint = BigInt(0);
     const minBalanceBigInt = BigInt(config.minBalance);
+    let totalBalance: bigint = BigInt(0);
 
-    switch (config.tokenStandard) {
-      case 'erc20': {
-        balance = await publicClient.readContract({
-          address: contractAddress,
-          abi: ERC20_ABI,
-          functionName: 'balanceOf',
-          args: [address],
-        });
-        break;
-      }
+    // Check primary wallet
+    try {
+      totalBalance += await checkWalletBalance(walletAddress, config);
+    } catch (e) {
+      console.warn(`Failed to check balance for primary wallet ${walletAddress}:`, e);
+    }
 
-      case 'erc721': {
-        if (config.tokenId) {
-          try {
-            const owner = await publicClient.readContract({
-              address: contractAddress,
-              abi: ERC721_ABI,
-              functionName: 'ownerOf',
-              args: [BigInt(config.tokenId)],
-            });
-            balance = owner.toLowerCase() === address.toLowerCase() ? BigInt(1) : BigInt(0);
-          } catch {
-            balance = BigInt(0);
-          }
-        } else {
-          balance = await publicClient.readContract({
-            address: contractAddress,
-            abi: ERC721_ABI,
-            functionName: 'balanceOf',
-            args: [address],
-          });
-        }
-        break;
-      }
-
-      case 'erc1155': {
-        const tokenId = config.tokenId ? BigInt(config.tokenId) : BigInt(0);
-        balance = await publicClient.readContract({
-          address: contractAddress,
-          abi: ERC1155_ABI,
-          functionName: 'balanceOf',
-          args: [address, tokenId],
-        });
-        break;
+    // Check linked wallets
+    for (const linkedWallet of validLinkedWallets) {
+      try {
+        totalBalance += await checkWalletBalance(linkedWallet, config);
+      } catch (e) {
+        // Ignore errors for individual linked wallets
+        console.warn(`Failed to check balance for linked wallet ${linkedWallet}:`, e);
       }
     }
 
     const result: VerificationResult = {
-      hasAccess: balance >= minBalanceBigInt,
-      balance: balance.toString(),
+      hasAccess: totalBalance >= minBalanceBigInt,
+      balance: totalBalance.toString(),
       requiredBalance: config.minBalance,
     };
 

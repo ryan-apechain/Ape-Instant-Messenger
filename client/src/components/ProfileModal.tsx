@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useToast } from "@/hooks/use-toast";
 import { useUpload } from "@/hooks/use-upload";
+import { useLinkedWalletSync } from "@/hooks/use-linked-wallets";
 import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import {
@@ -64,6 +65,9 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   
   // useGlyphOwnershipCheck verifies NFT ownership including linked wallets and delegates
   const { checkOwnership, isOwnershipCheckLoading } = useGlyphOwnershipCheck();
+  
+  // Hook to sync linked wallets to backend for token-gated chat access
+  const { syncLinkedWallets } = useLinkedWalletSync();
 
   const [username, setUsername] = useState(user?.username || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -228,10 +232,21 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
       return true;
     });
     
+    // Collect unique linked wallet addresses and sync to backend for token-gated access
+    const linkedWalletAddresses = new Set<string>();
+    deduped.forEach(nft => {
+      if ((nft.isLinked || nft.isDelegated) && nft.ownerWallet) {
+        linkedWalletAddresses.add(nft.ownerWallet);
+      }
+    });
+    if (linkedWalletAddresses.size > 0) {
+      syncLinkedWallets(Array.from(linkedWalletAddresses));
+    }
+    
     setHasLinkedWalletNfts(foundLinkedWalletNfts);
     setVerifiedNfts(deduped);
     setIsVerifyingOwnership(false);
-  }, [checkOwnership]);
+  }, [checkOwnership, syncLinkedWallets]);
 
   // When primary NFTs load (or finish loading), verify ownership via Glyph
   // Also checks known collections for linked wallet NFTs even if primary wallet has none

@@ -259,6 +259,35 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Sync linked wallets from Glyph SDK
+  app.post("/api/auth/sync-linked-wallets", authMiddleware, async (req, res) => {
+    try {
+      const { linkedWallets } = req.body;
+      
+      if (!Array.isArray(linkedWallets)) {
+        return res.status(400).json({ error: "linkedWallets must be an array" });
+      }
+      
+      // Validate each wallet address format
+      const validWallets = linkedWallets.filter(
+        (w: any) => typeof w === "string" && /^0x[a-fA-F0-9]{40}$/.test(w)
+      );
+      
+      // Update user's linked wallets
+      const user = await storage.updateUser(req.authSession!.userId, {
+        linkedWallets: validWallets.length > 0 ? validWallets : null,
+      });
+      
+      return res.json({ 
+        success: true, 
+        linkedWallets: user?.linkedWallets || [],
+      });
+    } catch (error: any) {
+      console.error("Error syncing linked wallets:", error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   // User routes
   app.get("/api/users/me", authMiddleware, async (req, res) => {
     const user = await storage.getUser(req.authSession!.userId);
@@ -1391,13 +1420,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(401).json({ error: "User not found" });
       }
 
-      // Verify creator owns the required token
+      // Verify creator owns the required token (check linked wallets too)
       const verification = await verifyTokenAccess(user.walletAddress, {
         contractAddress,
         tokenStandard: tokenStandard as TokenStandard,
         tokenId,
         minBalance: minBalance || "1",
-      });
+      }, user.linkedWallets);
 
       if (!verification.hasAccess) {
         return res.status(403).json({ 
@@ -1519,13 +1548,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.json(withDetails);
       }
 
-      // Verify token ownership
+      // Verify token ownership (check linked wallets too)
       const verification = await verifyTokenAccess(user.walletAddress, {
         contractAddress: tokenGate.contractAddress,
         tokenStandard: tokenGate.tokenStandard as TokenStandard,
         tokenId: tokenGate.tokenId || undefined,
         minBalance: tokenGate.minBalance,
-      });
+      }, user.linkedWallets);
 
       if (!verification.hasAccess) {
         return res.status(403).json({ 
@@ -1586,7 +1615,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         tokenStandard: tokenGate.tokenStandard as TokenStandard,
         tokenId: tokenGate.tokenId || undefined,
         minBalance: tokenGate.minBalance,
-      });
+      }, user.linkedWallets);
 
       if (verification.hasAccess) {
         await storage.updateParticipantValidation(conversation.id, user.id);
@@ -1651,7 +1680,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
             tokenStandard: tokenGate.tokenStandard as TokenStandard,
             tokenId: tokenGate.tokenId || undefined,
             minBalance: tokenGate.minBalance,
-          });
+          }, user.linkedWallets);
 
           if (!verification.hasAccess) {
             await storage.removeConversationParticipant(conv.id, user.id);
