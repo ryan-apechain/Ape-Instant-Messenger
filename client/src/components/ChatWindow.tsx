@@ -1206,7 +1206,7 @@ export function ChatWindow({
           isDark ? "border-[#404040]" : "border-[#c0c0c0]"
         )}>
           <div className={cn(
-            "flex items-center gap-1 px-2 py-1 border-b",
+            "flex flex-wrap items-center gap-1 px-2 py-1 border-b",
             isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#e8e8e8]"
           )}>
             <RetroButton
