@@ -510,42 +510,42 @@ export function BuddyList({
               />
             </div>
           </div>
-          <div className="flex items-stretch gap-2 md:gap-1">
+          <div className="grid grid-cols-4 gap-1">
             <RetroButton
               size="sm"
               onClick={onOpenUserSearch}
-              className="flex-1 whitespace-nowrap"
+              className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0"
               data-testid="button-add-buddy"
             >
-              <UserPlus className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
-              <span className="text-xs">Add Buddy</span>
+              <UserPlus className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-[9px] leading-tight truncate">Add</span>
             </RetroButton>
             <RetroButton
               size="sm"
               onClick={onOpenGroupChat}
-              className="flex-1 whitespace-nowrap"
+              className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0"
               data-testid="button-group-chat"
             >
-              <Users className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
-              <span className="text-xs">Group</span>
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-[9px] leading-tight truncate">Group</span>
             </RetroButton>
             <RetroButton
               size="sm"
               onClick={onOpenTokenGated}
-              className="flex-1 whitespace-nowrap"
+              className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0"
               data-testid="button-token-gated"
             >
-              <Shield className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
-              <span className="text-xs">Gated</span>
+              <Shield className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-[9px] leading-tight truncate">Gated</span>
             </RetroButton>
             <RetroButton
               size="sm"
               onClick={onOpenDirectory}
-              className="flex-1 whitespace-nowrap"
+              className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0"
               data-testid="button-user-directory"
             >
-              <Users className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
-              <span className="text-xs">Directory</span>
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-[9px] leading-tight truncate">Directory</span>
             </RetroButton>
           </div>
         </div>
