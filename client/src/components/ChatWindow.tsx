@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause, Link2, Check, Shield } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause, Link2, Check, Shield, Pin, MessageCircle, Reply, CornerUpRight } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -75,6 +75,67 @@ interface PollMessageProps {
   onVote: (optionId: string) => void;
   isVoting: boolean;
   isDark: boolean;
+}
+
+interface ThreadRepliesProps {
+  parentMessageId: string;
+  isDark: boolean;
+  themeStyle: { bg: string; msgBg: string; text: string };
+  onReply: () => void;
+}
+
+function ThreadReplies({ parentMessageId, isDark, themeStyle, onReply }: ThreadRepliesProps) {
+  const { data: replies = [], isLoading } = useQuery<MessageWithSender[]>({
+    queryKey: ["/api/messages", parentMessageId, "replies"],
+    enabled: !!parentMessageId,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 text-[10px] text-muted-foreground ml-4 mt-1">
+        <Loader2 className="w-3 h-3 animate-spin" />
+        Loading replies...
+      </div>
+    );
+  }
+
+  if (replies.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className={cn(
+      "ml-4 mt-2 pl-3 border-l-2 space-y-2",
+      isDark ? "border-aim-blue/30" : "border-aim-blue/40"
+    )}>
+      {replies.map((reply) => (
+        <div 
+          key={reply.id} 
+          className={cn(
+            "px-2 py-1.5 rounded-sm text-xs",
+            isDark ? "bg-[#2a2a2a]" : "bg-gray-100"
+          )}
+          style={{ color: themeStyle.text }}
+        >
+          <div className="flex items-center gap-2 mb-0.5">
+            <span className="font-bold text-[10px]">{reply.sender?.username}</span>
+            <span className="text-[9px] text-muted-foreground">
+              {format(new Date(reply.createdAt), "h:mm a")}
+            </span>
+          </div>
+          <div>{reply.content}</div>
+        </div>
+      ))}
+      <button
+        onClick={onReply}
+        className="flex items-center gap-1 text-[10px] text-aim-blue mt-1"
+        data-testid={`button-reply-in-thread-${parentMessageId}`}
+      >
+        <CornerUpRight className="w-3 h-3" />
+        Reply in thread
+      </button>
+    </div>
+  );
 }
 
 function PollMessage({ messageId, onVote, isVoting, isDark }: PollMessageProps) {
@@ -207,6 +268,8 @@ export function ChatWindow({
   const [scheduleDateTime, setScheduleDateTime] = useState("");
   const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<MessageWithSender | null>(null);
+  const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
 
   const EPHEMERAL_DURATIONS = [
     { label: "30s", value: 30000 },
@@ -242,6 +305,13 @@ export function ChatWindow({
     queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!conversation?.id,
     refetchInterval: 3000,
+  });
+
+  // Fetch pinned message for the conversation
+  const { data: pinnedMessage } = useQuery<MessageWithSender | null>({
+    queryKey: ["/api/conversations", conversation?.id, "pinned"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
+    enabled: !!conversation?.id,
   });
 
   // WebSocket for typing indicators
@@ -296,8 +366,8 @@ export function ChatWindow({
   }, [conversation?.id, sendTyping]);
 
   const sendMessageMutation = useMutation({
-    mutationFn: async (params: { content: string; isEphemeral?: boolean; ephemeralDurationMs?: number }) => {
-      const { content, isEphemeral, ephemeralDurationMs } = params;
+    mutationFn: async (params: { content: string; isEphemeral?: boolean; ephemeralDurationMs?: number; parentMessageId?: string }) => {
+      const { content, isEphemeral, ephemeralDurationMs, parentMessageId } = params;
       if (!conversation?.id) {
         const createRes = await apiRequest("POST", "/api/conversations", {
           participantIds: [recipient?.id],
@@ -309,6 +379,7 @@ export function ChatWindow({
           formatting,
           isEphemeral,
           ephemeralDurationMs,
+          parentMessageId,
         });
         return { message: await msgRes.json(), conversationId: newConv.id, isNew: true };
       }
@@ -317,12 +388,14 @@ export function ChatWindow({
         formatting,
         isEphemeral,
         ephemeralDurationMs,
+        parentMessageId,
       });
       return { message: await res.json(), conversationId: conversation.id, isNew: false };
     },
     onSuccess: (data) => {
       setMessage("");
       setAttachedImage(null); // Clear attached image on successful send
+      setReplyingTo(null); // Clear reply state
       // Invalidate conversations to pick up new conversation
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
       // Invalidate specific messages query
@@ -478,6 +551,29 @@ export function ChatWindow({
     },
   });
 
+  // Pin/Unpin message mutations
+  const pinMessageMutation = useMutation({
+    mutationFn: async (messageId: string) => {
+      const res = await apiRequest("POST", `/api/conversations/${conversation?.id}/pin`, { messageId });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations", conversation?.id, "pinned"] });
+      toast({ title: "Message pinned", description: "Message has been pinned to the top of the chat" });
+    },
+  });
+
+  const unpinMessageMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/conversations/${conversation?.id}/unpin`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations", conversation?.id, "pinned"] });
+      toast({ title: "Message unpinned", description: "Message has been removed from pinned messages" });
+    },
+  });
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -529,8 +625,9 @@ export function ChatWindow({
         content,
         isEphemeral: ephemeralMode,
         ephemeralDurationMs: ephemeralMode ? ephemeralDuration : undefined,
+        parentMessageId: replyingTo?.id,
       });
-      // Note: attachedImage is cleared in onSuccess handler
+      // Note: attachedImage and replyingTo are cleared in onSuccess handler
     }
   };
 
@@ -960,6 +1057,46 @@ export function ChatWindow({
           )}
         </div>
 
+        {/* Pinned message banner */}
+        {pinnedMessage && (
+          <div 
+            className={cn(
+              "flex items-center gap-2 px-3 py-2 border-b cursor-pointer",
+              isDark ? "bg-aim-blue/20 border-aim-blue/30" : "bg-aim-lightBlue border-aim-blue/30"
+            )}
+            onClick={() => {
+              // Scroll to the pinned message
+              const element = document.getElementById(`message-${pinnedMessage.id}`);
+              if (element) {
+                element.scrollIntoView({ behavior: "smooth", block: "center" });
+                element.classList.add("animate-pulse");
+                setTimeout(() => element.classList.remove("animate-pulse"), 2000);
+              }
+            }}
+            data-testid="pinned-message-banner"
+          >
+            <Pin className="w-4 h-4 text-aim-blue flex-shrink-0" />
+            <div className="flex-1 min-w-0">
+              <div className="text-[10px] font-bold text-aim-blue">Pinned Message</div>
+              <div className="text-xs truncate">{pinnedMessage.content}</div>
+            </div>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                unpinMessageMutation.mutate();
+              }}
+              className={cn(
+                "p-1 rounded",
+                isDark ? "hover:bg-white/10" : "hover:bg-black/10"
+              )}
+              title="Unpin message"
+              data-testid="button-unpin-message"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         <div 
           className="flex-1 overflow-y-auto p-3 space-y-2 retro-scrollbar"
           style={{ backgroundColor: themeStyle.bg }}
@@ -988,10 +1125,18 @@ export function ChatWindow({
                 return acc;
               }, {} as Record<string, { count: number; users: string[]; hasCurrentUser: boolean }>);
 
+              const isPinned = pinnedMessage?.id === msg.id;
+              const hasReplies = (msg.replyCount || 0) > 0;
+
               return (
                 <div
                   key={msg.id}
-                  className={cn("flex gap-2 group w-full", isOwn ? "justify-end" : "justify-start")}
+                  id={`message-${msg.id}`}
+                  className={cn(
+                    "flex gap-2 group w-full transition-colors",
+                    isOwn ? "justify-end" : "justify-start",
+                    isPinned && (isDark ? "bg-aim-blue/10" : "bg-aim-lightBlue/30")
+                  )}
                 >
                   {!isOwn && (
                     <Avatar 
@@ -1137,22 +1282,53 @@ export function ChatWindow({
                           )}
                         </div>
                       )}
-                      {/* Reaction button - appears on hover */}
-                      <button
-                        onClick={() => setReactionPickerMessageId(reactionPickerMessageId === msg.id ? null : msg.id)}
+                      {/* Action buttons - appears on hover */}
+                      <div 
                         className={cn(
-                          "absolute -bottom-2 px-1 py-0.5 rounded border text-[10px]",
+                          "absolute -bottom-3 flex items-center gap-0.5 rounded border",
                           isDark 
-                            ? "bg-[#2a2a2a] border-[#404040] hover:bg-[#3a3a3a]" 
-                            : "bg-white border-[#c0c0c0] hover:bg-gray-100",
+                            ? "bg-[#2a2a2a] border-[#404040]" 
+                            : "bg-white border-[#c0c0c0]",
                           isOwn ? "-left-2" : "-right-2",
                           "opacity-0 group-hover:opacity-100 transition-opacity"
                         )}
-                        data-testid={`button-add-reaction-${msg.id}`}
-                        title="Add reaction"
                       >
-                        <Smile className="w-3 h-3" />
-                      </button>
+                        <button
+                          onClick={() => setReactionPickerMessageId(reactionPickerMessageId === msg.id ? null : msg.id)}
+                          className={cn(
+                            "px-1 py-0.5 text-[10px]",
+                            isDark ? "hover:bg-[#3a3a3a]" : "hover:bg-gray-100"
+                          )}
+                          data-testid={`button-add-reaction-${msg.id}`}
+                          title="Add reaction"
+                        >
+                          <Smile className="w-3 h-3" />
+                        </button>
+                        <button
+                          onClick={() => setReplyingTo(msg)}
+                          className={cn(
+                            "px-1 py-0.5 text-[10px]",
+                            isDark ? "hover:bg-[#3a3a3a]" : "hover:bg-gray-100"
+                          )}
+                          data-testid={`button-reply-${msg.id}`}
+                          title="Reply"
+                        >
+                          <CornerUpRight className="w-3 h-3" />
+                        </button>
+                        <button
+                          onClick={() => pinMessageMutation.mutate(msg.id)}
+                          className={cn(
+                            "px-1 py-0.5 text-[10px]",
+                            isDark ? "hover:bg-[#3a3a3a]" : "hover:bg-gray-100",
+                            isPinned && "text-aim-blue"
+                          )}
+                          data-testid={`button-pin-${msg.id}`}
+                          title={isPinned ? "Already pinned" : "Pin message"}
+                          disabled={isPinned}
+                        >
+                          <Pin className="w-3 h-3" />
+                        </button>
+                      </div>
                       {/* Reaction picker */}
                       {reactionPickerMessageId === msg.id && (
                         <div 
@@ -1211,6 +1387,41 @@ export function ChatWindow({
                         ))}
                       </div>
                     )}
+                    {/* Reply count indicator */}
+                    {hasReplies && (
+                      <button
+                        className={cn(
+                          "flex items-center gap-1 mt-1 text-[10px] text-aim-blue",
+                          isOwn && "justify-end"
+                        )}
+                        onClick={() => {
+                          setExpandedThreads((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(msg.id)) {
+                              next.delete(msg.id);
+                            } else {
+                              next.add(msg.id);
+                            }
+                            return next;
+                          });
+                        }}
+                        data-testid={`button-view-replies-${msg.id}`}
+                      >
+                        <MessageCircle className="w-3 h-3" />
+                        <span>
+                          {expandedThreads.has(msg.id) ? "Hide" : "View"} {msg.replyCount} {msg.replyCount === 1 ? "reply" : "replies"}
+                        </span>
+                      </button>
+                    )}
+                    {/* Thread replies */}
+                    {expandedThreads.has(msg.id) && (
+                      <ThreadReplies 
+                        parentMessageId={msg.id} 
+                        isDark={isDark} 
+                        themeStyle={themeStyle}
+                        onReply={() => setReplyingTo(msg)}
+                      />
+                    )}
                   </div>
                   {isOwn && (
                     <Avatar 
@@ -1243,6 +1454,36 @@ export function ChatWindow({
           "border-t",
           isDark ? "border-[#404040]" : "border-[#c0c0c0]"
         )}>
+          {/* Replying to indicator */}
+          {replyingTo && (
+            <div 
+              className={cn(
+                "flex items-center gap-2 px-3 py-2 border-b",
+                isDark ? "bg-[#2a2a2a] border-[#404040]" : "bg-[#e8e8e8] border-[#c0c0c0]"
+              )}
+            >
+              <CornerUpRight className="w-4 h-4 text-aim-blue flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-[10px] font-bold text-aim-blue">
+                  Replying to {replyingTo.sender?.username}
+                </div>
+                <div className="text-xs truncate text-muted-foreground">
+                  {replyingTo.content}
+                </div>
+              </div>
+              <button
+                onClick={() => setReplyingTo(null)}
+                className={cn(
+                  "p-1 rounded",
+                  isDark ? "hover:bg-white/10" : "hover:bg-black/10"
+                )}
+                title="Cancel reply"
+                data-testid="button-cancel-reply"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
           <div className={cn(
             "flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b",
             isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#e8e8e8]"
