@@ -91,7 +91,7 @@ export default function Messenger() {
     }
   }, [user]);
 
-  const { data: conversations = [] } = useQuery<ConversationWithDetails[]>({
+  const { data: conversations = [], isLoading: conversationsLoading } = useQuery<ConversationWithDetails[]>({
     queryKey: ["/api/conversations"],
     enabled: !!user,
     refetchInterval: wsConnected ? 30000 : 5000, // Longer polling when WebSocket is connected
@@ -156,9 +156,10 @@ export default function Messenger() {
     setMobileView('chat');
   };
 
-  // Show loading while authentication is in progress
+  // Show loading while authentication is in progress or initial data is loading
   const isAuthenticating = walletConnected && !user && !sessionToken;
-  const showLoading = isLoading || loginPending || isAuthenticating || (!isAuthenticated && !isLoading);
+  const isInitialLoad = isAuthenticated && conversationsLoading && conversations.length === 0;
+  const showLoading = isLoading || loginPending || isAuthenticating || isInitialLoad || (!isAuthenticated && !isLoading);
   
   if (showLoading) {
     return (

@@ -62,27 +62,24 @@ export default function Landing() {
   const [hasNavigated, setHasNavigated] = useState(false);
 
   // Navigate to messenger when authenticated with complete profile
-  // Using window.location for full page reload to ensure Glyph wallet reinitializes properly
   useEffect(() => {
     if (hasNavigated) return;
     
     if (isAuthenticated && user) {
       if (user.isProfileComplete) {
         setHasNavigated(true);
-        setTimeout(() => {
-          window.location.href = "/messenger";
-        }, 100);
+        navigate("/messenger");
       } else {
         setShowProfileSetup(true);
       }
     } else {
       setShowProfileSetup(false);
     }
-  }, [isAuthenticated, user, loginPending, hasNavigated]);
+  }, [isAuthenticated, user, loginPending, navigate, hasNavigated]);
 
   const handleProfileComplete = () => {
     setShowProfileSetup(false);
-    window.location.href = "/messenger";
+    navigate("/messenger");
   };
 
   return (
