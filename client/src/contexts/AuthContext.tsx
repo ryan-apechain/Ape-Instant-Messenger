@@ -49,13 +49,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSessionToken(data.sessionToken);
         localStorage.setItem(SESSION_TOKEN_KEY, data.sessionToken);
         queryClient.invalidateQueries();
-        
-        // Force navigation to messenger after successful login
-        // This ensures navigation happens even if useEffect in Landing doesn't fire
-        if (data.user?.isProfileComplete) {
-          console.log("[Auth] Profile complete, navigating to messenger");
-          window.location.href = "/messenger";
-        }
       }
     },
     onError: (error: Error) => {
@@ -86,32 +79,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  // Track if we've attempted login for this address to prevent double attempts
-  const [loginAttempted, setLoginAttempted] = useState<string | null>(null);
+  // Track login in progress to prevent multiple attempts
+  const [isLoginInProgress, setIsLoginInProgress] = useState(false);
 
   // Auto-login when wallet connects (Glyph handles the signature verification)
   useEffect(() => {
-    const attemptLogin = async () => {
-      if (isConnected && address && !user && !loginMutation.isPending && loginAttempted !== address) {
-        setLoginAttempted(address);
-        try {
-          await loginMutation.mutateAsync(address);
-        } catch (error) {
-          // Reset login attempted on error so user can try again
-          setLoginAttempted(null);
-        }
-      }
-    };
+    // Only attempt login if:
+    // 1. Wallet is connected
+    // 2. We have an address
+    // 3. No user is set yet
+    // 4. We don't already have a session token (prevents re-login on page refresh)
+    // 5. Login is not already in progress
+    // 6. Login mutation is not pending
+    const shouldLogin = isConnected && address && !user && !sessionToken && !isLoginInProgress && !loginMutation.isPending;
     
-    if (isConnected && address && !user) {
-      attemptLogin();
-    } else if (!isConnected) {
+    if (shouldLogin) {
+      console.log("[Auth] Starting login for address:", address);
+      setIsLoginInProgress(true);
+      loginMutation.mutate(address, {
+        onSettled: () => {
+          setIsLoginInProgress(false);
+        }
+      });
+    } else if (!isConnected && user) {
+      // Wallet disconnected - clear session
+      console.log("[Auth] Wallet disconnected, clearing session");
       setUser(null);
       setSessionToken(null);
-      setLoginAttempted(null);
       localStorage.removeItem(SESSION_TOKEN_KEY);
     }
-  }, [isConnected, address, user, loginMutation.isPending]);
+  }, [isConnected, address, user, sessionToken, isLoginInProgress, loginMutation.isPending]);
 
   // Validate existing session on mount
   useEffect(() => {
