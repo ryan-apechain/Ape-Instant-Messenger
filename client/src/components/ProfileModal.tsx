@@ -103,22 +103,58 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
     },
   });
 
-  // Fetch NFTs from primary wallet first to discover contracts
+  // Get all wallet addresses from Glyph (primary + linked)
+  const allWalletAddresses = useMemo(() => {
+    const wallets = new Set<string>();
+    if (walletAddress) wallets.add(walletAddress.toLowerCase());
+    // Include primary EVM wallet
+    if (glyphUser?.evmWallet) wallets.add(glyphUser.evmWallet.toLowerCase());
+    // Include linked wallets
+    if (glyphUser?.linkedWallets) {
+      glyphUser.linkedWallets.forEach((w) => {
+        if (w.address) wallets.add(w.address.toLowerCase());
+      });
+    }
+    return Array.from(wallets);
+  }, [walletAddress, glyphUser]);
+
+  // Fetch NFTs from all wallets (primary + linked)
   const { data: primaryNfts, isLoading: isLoadingPrimaryNfts } = useQuery<NFTAsset[]>({
-    queryKey: ["/api/nfts", walletAddress],
+    queryKey: ["/api/nfts/multi", allWalletAddresses],
     queryFn: async () => {
-      if (!walletAddress) return [];
+      if (allWalletAddresses.length === 0) return [];
       
-      const response = await fetch(`/api/nfts/${walletAddress}`, {
-        headers: {
-          "x-session-token": localStorage.getItem("ape_im_session_token") || "",
-        },
+      const allNfts: NFTAsset[] = [];
+      
+      // Fetch from each wallet in parallel
+      const fetchPromises = allWalletAddresses.map(async (addr, idx) => {
+        try {
+          const response = await fetch(`/api/nfts/${addr}`, {
+            headers: {
+              "x-session-token": localStorage.getItem("ape_im_session_token") || "",
+            },
+          });
+          
+          if (!response.ok) return [];
+          const nfts = await response.json();
+          // Mark NFTs from linked wallets
+          const isLinkedWallet = idx > 0 || addr.toLowerCase() !== walletAddress?.toLowerCase();
+          return nfts.map((nft: NFTAsset) => ({
+            ...nft,
+            ownerWallet: addr,
+            isLinked: isLinkedWallet,
+          }));
+        } catch {
+          return [];
+        }
       });
       
-      if (!response.ok) return [];
-      return response.json();
+      const results = await Promise.all(fetchPromises);
+      results.forEach(nfts => allNfts.push(...nfts));
+      
+      return allNfts;
     },
-    enabled: !!walletAddress && pfpTab === "nft",
+    enabled: allWalletAddresses.length > 0 && pfpTab === "nft" && glyphReady,
   });
 
   // Verify ownership through Glyph (includes linked wallets and delegates)

@@ -408,7 +408,10 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(
           eq(messages.conversationId, conversationId),
-          isNull(messages.parentMessageId)
+          or(
+            isNull(messages.parentMessageId),
+            eq(messages.parentMessageId, "")
+          )
         )
       )
       .orderBy(messages.createdAt)
