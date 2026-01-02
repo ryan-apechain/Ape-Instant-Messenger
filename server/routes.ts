@@ -648,7 +648,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
 
-      const { content, formatting, isEphemeral, ephemeralDurationMs } = req.body;
+      const { content, formatting, isEphemeral, ephemeralDurationMs, messageType } = req.body;
       if (!content) {
         return res.status(400).json({ error: "Content required" });
       }
@@ -668,6 +668,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         senderId: user.id,
         content,
         formatting,
+        messageType: messageType || "text",
         isEphemeral: !!isEphemeral,
         ephemeralExpiresAt,
       });
