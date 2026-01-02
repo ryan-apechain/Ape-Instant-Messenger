@@ -47,6 +47,11 @@ Ape Instant Messenger is a nostalgic AOL Instant Messenger-style chat applicatio
 5. **Real-time Messaging** - 1-on-1 chats with rich text formatting
 6. **Crypto Tipping** - Send APE tokens directly in chat
 7. **API Documentation** - Developer docs for SDK integration
+8. **Token-Gated Chats** - Create group chats requiring ERC20/721/1155 token ownership
+   - Shareable invite links with token requirement verification
+   - On-chain ownership verification via ApeChain RPC
+   - Background validation every 5 minutes with automatic revocation
+   - Real-time WebSocket notifications when access is revoked
 
 ## Design Guidelines
 - **ApeChain Brand Colors**: Primary Blue (#1D3FE7), Dark Blue (#142B99), Light Blue (#E8EDFF)
