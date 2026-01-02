@@ -156,6 +156,15 @@ export interface IStorage {
   addConversationParticipant(conversationId: string, userId: string): Promise<void>;
   removeConversationParticipant(conversationId: string, userId: string): Promise<void>;
   updateParticipantValidation(conversationId: string, userId: string): Promise<void>;
+
+  // Pinned Messages
+  pinMessage(conversationId: string, messageId: string): Promise<Conversation>;
+  unpinMessage(conversationId: string): Promise<Conversation>;
+  getPinnedMessage(conversationId: string): Promise<(Message & { sender: User }) | undefined>;
+
+  // Message Threading
+  getThreadReplies(parentMessageId: string): Promise<(Message & { sender: User })[]>;
+  incrementReplyCount(messageId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1053,6 +1062,67 @@ export class DatabaseStorage implements IStorage {
           eq(conversationParticipants.userId, usrId)
         )
       );
+  }
+
+  // Pinned Messages
+  async pinMessage(conversationId: string, messageId: string): Promise<Conversation> {
+    const [conv] = await db
+      .update(conversations)
+      .set({ pinnedMessageId: messageId })
+      .where(eq(conversations.id, conversationId))
+      .returning();
+    return conv;
+  }
+
+  async unpinMessage(conversationId: string): Promise<Conversation> {
+    const [conv] = await db
+      .update(conversations)
+      .set({ pinnedMessageId: null })
+      .where(eq(conversations.id, conversationId))
+      .returning();
+    return conv;
+  }
+
+  async getPinnedMessage(conversationId: string): Promise<(Message & { sender: User }) | undefined> {
+    const [conv] = await db.select().from(conversations).where(eq(conversations.id, conversationId));
+    if (!conv?.pinnedMessageId) return undefined;
+
+    const [message] = await db
+      .select()
+      .from(messages)
+      .where(eq(messages.id, conv.pinnedMessageId));
+    
+    if (!message) return undefined;
+
+    const [sender] = await db.select().from(users).where(eq(users.id, message.senderId));
+    return { ...message, sender };
+  }
+
+  // Message Threading
+  async getThreadReplies(parentMessageId: string): Promise<(Message & { sender: User })[]> {
+    const replies = await db
+      .select()
+      .from(messages)
+      .where(eq(messages.parentMessageId, parentMessageId))
+      .orderBy(asc(messages.createdAt));
+
+    const senderIds = [...new Set(replies.map(r => r.senderId))];
+    const senders = senderIds.length > 0
+      ? await db.select().from(users).where(inArray(users.id, senderIds))
+      : [];
+    const senderMap = new Map(senders.map(s => [s.id, s]));
+
+    return replies.map(r => ({
+      ...r,
+      sender: senderMap.get(r.senderId)!,
+    }));
+  }
+
+  async incrementReplyCount(messageId: string): Promise<void> {
+    await db
+      .update(messages)
+      .set({ replyCount: sql`${messages.replyCount} + 1` })
+      .where(eq(messages.id, messageId));
   }
 }
 
