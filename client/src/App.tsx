@@ -1,11 +1,12 @@
+import { useEffect } from "react";
 import { Switch, Route } from "wouter";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { GlyphWalletProvider } from "@use-glyph/sdk-react";
-import { queryClient } from "./lib/queryClient";
+import { setActiveQueryClient } from "@/lib/queryClient";
 import Landing from "@/pages/Landing";
 import Messenger from "@/pages/Messenger";
 import Docs from "@/pages/Docs";
@@ -22,18 +23,29 @@ function Router() {
   );
 }
 
+// Captures Glyph's QueryClient for use in non-hook contexts
+function QueryClientCapture({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
+  
+  useEffect(() => {
+    setActiveQueryClient(queryClient);
+  }, [queryClient]);
+  
+  return <>{children}</>;
+}
+
 function App() {
   return (
     <ThemeProvider>
       <GlyphWalletProvider askForSignature={true}>
-        <QueryClientProvider client={queryClient}>
+        <QueryClientCapture>
           <AuthProvider>
             <TooltipProvider>
               <Router />
               <Toaster />
             </TooltipProvider>
           </AuthProvider>
-        </QueryClientProvider>
+        </QueryClientCapture>
       </GlyphWalletProvider>
     </ThemeProvider>
   );

@@ -11,7 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useToast } from "@/hooks/use-toast";
 import { useUpload } from "@/hooks/use-upload";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -82,6 +82,7 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   // Fetch NFTs from wallet
   const { data: nfts, isLoading: isLoadingNfts } = useQuery<NFTAsset[]>({
     queryKey: ["/api/nfts", walletAddress],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!walletAddress && pfpTab === "nft",
   });
 

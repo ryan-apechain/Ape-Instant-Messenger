@@ -123,7 +123,7 @@ export function useWebSocket(sessionToken: string | null, notificationConfig?: N
             case "ephemeral_cleanup":
               // Ephemeral messages were deleted - refresh all conversation messages and list
               queryClient.invalidateQueries({ 
-                predicate: (query) => {
+                predicate: (query: { queryKey: unknown }) => {
                   const key = query.queryKey as string[];
                   return key[0] === "/api/conversations" && key[2] === "messages";
                 }

@@ -5,6 +5,7 @@ import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
+import { getQueryFn } from "@/lib/queryClient";
 
 interface Feel {
   tokenId: number;
@@ -34,6 +35,7 @@ export function FeelsPicker({ isOpen, onClose, onSelectFeel }: FeelsPickerProps)
 
   const { data: feelsData, isLoading } = useQuery<FeelsResponse>({
     queryKey: ["/api/feels"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: isOpen,
     staleTime: 60000, // 1 minute
   });

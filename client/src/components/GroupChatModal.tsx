@@ -10,7 +10,7 @@ import { StatusIndicator } from "@/components/retro/StatusIndicator";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
 import type { FriendWithUser, ConversationWithDetails } from "@shared/schema";
 
 interface GroupChatModalProps {
@@ -30,6 +30,7 @@ export function GroupChatModal({ isOpen, onClose, onGroupCreated }: GroupChatMod
 
   const { data: friendsData } = useQuery<{ friends: FriendWithUser[] }>({
     queryKey: ["/api/friends"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!user && isOpen,
   });
 

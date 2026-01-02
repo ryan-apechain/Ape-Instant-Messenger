@@ -68,17 +68,41 @@ export const getQueryFn: <T>(options: {
     return await res.json();
   };
 
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      queryFn: getQueryFn({ on401: "returnNull" }),
-      refetchInterval: false,
-      refetchOnWindowFocus: false,
-      staleTime: 30000,
-      retry: false,
-    },
-    mutations: {
-      retry: false,
-    },
+// GlyphWalletProvider provides its own QueryClient, so we capture it here
+// for use in non-hook contexts (like WebSocket handlers)
+let activeQueryClient: QueryClient | null = null;
+
+export function setActiveQueryClient(client: QueryClient) {
+  activeQueryClient = client;
+}
+
+export function getActiveQueryClient(): QueryClient | null {
+  return activeQueryClient;
+}
+
+// Proxy object that delegates to the active QueryClient
+// This allows existing code to call queryClient.invalidateQueries() etc.
+export const queryClient = {
+  invalidateQueries: (options?: any) => {
+    if (activeQueryClient) {
+      return activeQueryClient.invalidateQueries(options);
+    }
+    console.warn("No active QueryClient set");
   },
-});
+  setQueryData: (queryKey: any, data: any) => {
+    if (activeQueryClient) {
+      return activeQueryClient.setQueryData(queryKey, data);
+    }
+  },
+  getQueryData: (queryKey: any) => {
+    if (activeQueryClient) {
+      return activeQueryClient.getQueryData(queryKey);
+    }
+    return undefined;
+  },
+  refetchQueries: (options?: any) => {
+    if (activeQueryClient) {
+      return activeQueryClient.refetchQueries(options);
+    }
+  },
+};

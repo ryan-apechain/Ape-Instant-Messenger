@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/AuthContext";
 import { playNotificationSound } from "@/lib/notificationSounds";
 import { Palette, Volume2, VolumeX, Play } from "lucide-react";
@@ -93,11 +93,13 @@ export function ThemeSettingsModal({ open, onClose, conversationId }: ThemeSetti
 
   const { data: userPrefs } = useQuery<UserPreferencesData>({
     queryKey: ["/api/preferences"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: open && !!sessionToken,
   });
 
   const { data: convPrefs } = useQuery<ConversationPreferencesData>({
     queryKey: ["/api/conversations", conversationId, "preferences"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: open && isConversationSpecific && !!sessionToken && !!conversationId,
   });
 
