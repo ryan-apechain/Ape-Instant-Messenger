@@ -1,4 +1,4 @@
-import { eq, or, and, ilike, desc, sql, inArray, lt, ne, asc, count } from "drizzle-orm";
+import { eq, or, and, ilike, desc, sql, inArray, lt, ne, asc, count, isNull } from "drizzle-orm";
 import { db } from "./db";
 import {
   users,
@@ -405,7 +405,12 @@ export class DatabaseStorage implements IStorage {
       })
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
-      .where(eq(messages.conversationId, conversationId))
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          isNull(messages.parentMessageId)
+        )
+      )
       .orderBy(messages.createdAt)
       .limit(limit);
 

@@ -87,6 +87,7 @@ interface ThreadRepliesProps {
 function ThreadReplies({ parentMessageId, isDark, themeStyle, onReply }: ThreadRepliesProps) {
   const { data: replies = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/messages", parentMessageId, "replies"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!parentMessageId,
   });
 
