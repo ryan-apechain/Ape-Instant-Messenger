@@ -9,12 +9,14 @@ import { UserSearchModal } from "@/components/UserSearchModal";
 import { UserDirectoryModal } from "@/components/UserDirectoryModal";
 import { TipModal } from "@/components/TipModal";
 import { GroupChatModal } from "@/components/GroupChatModal";
+import { TokenGatedChatModal } from "@/components/TokenGatedChatModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApeIcon } from "@/components/retro/AIMIcon";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useWebSocket } from "@/hooks/use-websocket";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { initializeAudioOnUserInteraction } from "@/lib/notificationSounds";
 import type { User, ConversationWithDetails } from "@shared/schema";
@@ -29,6 +31,7 @@ export default function Messenger() {
   const [, navigate] = useLocation();
   const { user, isAuthenticated, isLoading, sessionToken, loginPending, isConnected: walletConnected } = useAuth();
   const { theme } = useTheme();
+  const { toast } = useToast();
   const isDark = theme === "dark";
   
   // Fetch user preferences for notification sounds
@@ -45,11 +48,6 @@ export default function Messenger() {
     currentUserId: user?.id,
   });
   
-  // Initialize audio context on user interaction
-  useEffect(() => {
-    initializeAudioOnUserInteraction();
-  }, []);
-
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [selectedConversation, setSelectedConversation] = useState<ConversationWithDetails | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -57,10 +55,37 @@ export default function Messenger() {
   const [showUserDirectory, setShowUserDirectory] = useState(false);
   const [showTipModal, setShowTipModal] = useState(false);
   const [showGroupChatModal, setShowGroupChatModal] = useState(false);
+  const [showTokenGatedModal, setShowTokenGatedModal] = useState(false);
   const [tipRecipientId, setTipRecipientId] = useState<string | null>(null);
   
   // Mobile view state: 'buddies' or 'chat'
   const [mobileView, setMobileView] = useState<'buddies' | 'chat'>('buddies');
+  
+  // Initialize audio context on user interaction
+  useEffect(() => {
+    initializeAudioOnUserInteraction();
+  }, []);
+
+  // Listen for membership revocation events
+  useEffect(() => {
+    const unsubscribe = onWebSocketEvent("membership_revoked", (data: { conversationId: string; reason: string; tokenName?: string }) => {
+      toast({
+        title: "Access Revoked",
+        description: data.tokenName 
+          ? `You no longer hold ${data.tokenName} and have been removed from the chat`
+          : "You have been removed from a token-gated chat",
+        variant: "destructive",
+      });
+      
+      // Clear selected conversation if it's the one we lost access to
+      if (selectedConversation?.id === data.conversationId) {
+        setSelectedConversation(null);
+        setMobileView('buddies');
+      }
+    });
+    
+    return () => unsubscribe?.();
+  }, [onWebSocketEvent, toast, selectedConversation]);
   
   // Track if initial profile check has been done
   const initialCheckDone = useRef(false);
@@ -270,6 +295,7 @@ export default function Messenger() {
             onOpenProfile={() => setShowProfileModal(true)}
             onOpenUserSearch={() => setShowUserSearch(true)}
             onOpenGroupChat={() => setShowGroupChatModal(true)}
+            onOpenTokenGated={() => setShowTokenGatedModal(true)}
             onOpenDirectory={() => setShowUserDirectory(true)}
             selectedUserId={selectedUser?.id}
             selectedConversationId={selectedConversation?.id}
@@ -315,6 +341,17 @@ export default function Messenger() {
         isOpen={showGroupChatModal}
         onClose={() => setShowGroupChatModal(false)}
         onGroupCreated={handleGroupCreated}
+      />
+
+      <TokenGatedChatModal
+        isOpen={showTokenGatedModal}
+        onClose={() => setShowTokenGatedModal(false)}
+        onCreated={(conversation) => {
+          setSelectedConversation(conversation);
+          setSelectedUser(null);
+          setMobileView('chat');
+          setShowTokenGatedModal(false);
+        }}
       />
 
       <UserDirectoryModal

@@ -131,6 +131,10 @@ export function useWebSocket(sessionToken: string | null, notificationConfig?: N
               // Also invalidate conversations list to update last message previews
               queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
               break;
+            case "membership_revoked":
+              // User lost access to a token-gated chat - refresh conversations
+              queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+              break;
           }
 
           // Call registered handlers for this event type

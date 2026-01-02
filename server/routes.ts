@@ -13,6 +13,7 @@ import {
 } from "./auth";
 import { registerObjectStorageRoutes, ObjectStorageService } from "./replit_integrations/object_storage";
 import { getUserFeels, getAllAvailableFeels, FEELS_CONTRACT_ADDRESS } from "./feels";
+import { verifyTokenAccess, getTokenInfo, generateInviteCode, type TokenStandard } from "./tokenGating";
 import { insertUserSchema, insertMessageSchema, insertFriendSchema, insertConversationSchema, insertTipSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -1265,6 +1266,314 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       return res.status(500).json({ error: error.message });
     }
   });
+
+  // ==================== Token-Gated Chat Routes ====================
+
+  // Create a token-gated group chat
+  app.post("/api/conversations/token-gated", authMiddleware, async (req, res) => {
+    try {
+      const { name, contractAddress, tokenStandard, tokenId, minBalance } = req.body;
+
+      if (!name || !contractAddress || !tokenStandard) {
+        return res.status(400).json({ error: "Name, contract address, and token standard are required" });
+      }
+
+      if (!["erc20", "erc721", "erc1155"].includes(tokenStandard)) {
+        return res.status(400).json({ error: "Token standard must be erc20, erc721, or erc1155" });
+      }
+
+      const user = await storage.getUser(req.authSession!.userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      // Verify creator owns the required token
+      const verification = await verifyTokenAccess(user.walletAddress, {
+        contractAddress,
+        tokenStandard: tokenStandard as TokenStandard,
+        tokenId,
+        minBalance: minBalance || "1",
+      });
+
+      if (!verification.hasAccess) {
+        return res.status(403).json({ 
+          error: "You must own the required token to create this chat",
+          requiredBalance: verification.requiredBalance,
+          yourBalance: verification.balance,
+        });
+      }
+
+      // Get token info for display
+      const tokenInfo = await getTokenInfo(contractAddress, tokenStandard as TokenStandard);
+
+      // Generate unique invite code
+      const inviteCode = generateInviteCode();
+
+      // Create the conversation with token gating
+      const conversation = await storage.createTokenGatedConversation({
+        name,
+        createdBy: req.authSession!.userId,
+        inviteCode,
+        contractAddress,
+        tokenStandard,
+        tokenId,
+        minBalance: minBalance || "1",
+        tokenName: tokenInfo?.name,
+        tokenSymbol: tokenInfo?.symbol,
+      });
+
+      const withDetails = await storage.getConversationWithDetails(conversation.id);
+      return res.json({
+        ...withDetails,
+        inviteLink: `/invite/${inviteCode}`,
+      });
+    } catch (error: any) {
+      console.error("Error creating token-gated chat:", error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get token info for display in create modal
+  app.get("/api/tokens/info", async (req, res) => {
+    try {
+      const { address, standard } = req.query;
+      
+      if (!address || typeof address !== "string") {
+        return res.status(400).json({ error: "Missing address parameter" });
+      }
+      
+      if (!standard || typeof standard !== "string") {
+        return res.status(400).json({ error: "Missing standard parameter" });
+      }
+      
+      const tokenInfo = await getTokenInfo(address, standard as TokenStandard);
+      
+      if (!tokenInfo) {
+        return res.status(404).json({ error: "Could not fetch token info" });
+      }
+      
+      return res.json(tokenInfo);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get invite info (public, no auth required)
+  app.get("/api/invite/:code", async (req, res) => {
+    try {
+      const conversation = await storage.getConversationByInviteCode(req.params.code);
+      if (!conversation) {
+        return res.status(404).json({ error: "Invalid invite code" });
+      }
+
+      const tokenGate = await storage.getTokenGate(conversation.id);
+      if (!tokenGate) {
+        return res.status(404).json({ error: "Token gate not found" });
+      }
+
+      return res.json({
+        id: conversation.id,
+        name: conversation.name,
+        inviteCode: conversation.inviteCode,
+        memberCount: 0, // We don't expose participants publicly
+        tokenGate: {
+          contractAddress: tokenGate.contractAddress,
+          tokenStandard: tokenGate.tokenStandard,
+          tokenId: tokenGate.tokenId,
+          minBalance: tokenGate.minBalance,
+          tokenName: tokenGate.tokenName,
+          tokenSymbol: tokenGate.tokenSymbol,
+        },
+      });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Join a token-gated chat via invite code
+  app.post("/api/invite/:code/join", authMiddleware, async (req, res) => {
+    try {
+      const conversation = await storage.getConversationByInviteCode(req.params.code);
+      if (!conversation) {
+        return res.status(404).json({ error: "Invalid invite code" });
+      }
+
+      const tokenGate = await storage.getTokenGate(conversation.id);
+      if (!tokenGate) {
+        return res.status(404).json({ error: "Token gate not found" });
+      }
+
+      const user = await storage.getUser(req.authSession!.userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      // Check if already a member
+      const isMember = await isConversationMember(user.id, conversation.id);
+      if (isMember) {
+        const withDetails = await storage.getConversationWithDetails(conversation.id);
+        return res.json(withDetails);
+      }
+
+      // Verify token ownership
+      const verification = await verifyTokenAccess(user.walletAddress, {
+        contractAddress: tokenGate.contractAddress,
+        tokenStandard: tokenGate.tokenStandard as TokenStandard,
+        tokenId: tokenGate.tokenId || undefined,
+        minBalance: tokenGate.minBalance,
+      });
+
+      if (!verification.hasAccess) {
+        return res.status(403).json({ 
+          error: "You do not own the required token to join this chat",
+          requiredBalance: verification.requiredBalance,
+          yourBalance: verification.balance,
+          tokenName: tokenGate.tokenName,
+          tokenSymbol: tokenGate.tokenSymbol,
+        });
+      }
+
+      // Add user to conversation
+      await storage.addConversationParticipant(conversation.id, user.id);
+
+      // Update validation timestamp
+      await storage.updateParticipantValidation(conversation.id, user.id);
+
+      const withDetails = await storage.getConversationWithDetails(conversation.id);
+
+      // Notify existing members via WebSocket
+      withDetails?.participants.forEach((p: any) => {
+        const client = clients.get(p.userId);
+        if (client && client.ws.readyState === WebSocket.OPEN) {
+          client.ws.send(JSON.stringify({
+            type: "member_joined",
+            data: { conversationId: conversation.id, user },
+          }));
+        }
+      });
+
+      return res.json(withDetails);
+    } catch (error: any) {
+      console.error("Error joining token-gated chat:", error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Validate token access for a token-gated conversation
+  app.post("/api/conversations/:id/validate-access", authMiddleware, async (req, res) => {
+    try {
+      const conversation = await storage.getConversation(req.params.id);
+      if (!conversation || !conversation.isTokenGated) {
+        return res.status(404).json({ error: "Token-gated conversation not found" });
+      }
+
+      const tokenGate = await storage.getTokenGate(conversation.id);
+      if (!tokenGate) {
+        return res.status(404).json({ error: "Token gate not found" });
+      }
+
+      const user = await storage.getUser(req.authSession!.userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      const verification = await verifyTokenAccess(user.walletAddress, {
+        contractAddress: tokenGate.contractAddress,
+        tokenStandard: tokenGate.tokenStandard as TokenStandard,
+        tokenId: tokenGate.tokenId || undefined,
+        minBalance: tokenGate.minBalance,
+      });
+
+      if (verification.hasAccess) {
+        await storage.updateParticipantValidation(conversation.id, user.id);
+      } else {
+        // Remove user from conversation if they no longer have access
+        const isMember = await isConversationMember(user.id, conversation.id);
+        if (isMember) {
+          await storage.removeConversationParticipant(conversation.id, user.id);
+          
+          // Notify via WebSocket
+          const client = clients.get(user.id);
+          if (client && client.ws.readyState === WebSocket.OPEN) {
+            client.ws.send(JSON.stringify({
+              type: "membership_revoked",
+              data: { 
+                conversationId: conversation.id, 
+                reason: "Token no longer held",
+                tokenName: tokenGate.tokenName,
+              },
+            }));
+          }
+        }
+      }
+
+      return res.json({
+        hasAccess: verification.hasAccess,
+        balance: verification.balance,
+        requiredBalance: verification.requiredBalance,
+      });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get token-gated conversations the user is a member of
+  app.get("/api/conversations/token-gated", authMiddleware, async (req, res) => {
+    try {
+      const conversations = await storage.getTokenGatedConversations(req.authSession!.userId);
+      return res.json(conversations);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Background validation of token-gated chat memberships (runs every 5 minutes)
+  setInterval(async () => {
+    try {
+      const tokenGatedConversations = await storage.getAllTokenGatedConversations();
+      
+      for (const conv of tokenGatedConversations) {
+        const tokenGate = await storage.getTokenGate(conv.id);
+        if (!tokenGate) continue;
+
+        const participants = await storage.getConversationParticipants(conv.id);
+        
+        for (const participant of participants) {
+          const user = await storage.getUser(participant.userId);
+          if (!user) continue;
+
+          const verification = await verifyTokenAccess(user.walletAddress, {
+            contractAddress: tokenGate.contractAddress,
+            tokenStandard: tokenGate.tokenStandard as TokenStandard,
+            tokenId: tokenGate.tokenId || undefined,
+            minBalance: tokenGate.minBalance,
+          });
+
+          if (!verification.hasAccess) {
+            await storage.removeConversationParticipant(conv.id, user.id);
+            console.log(`[TokenGate] Revoked access for ${user.username} from ${conv.name}`);
+            
+            // Notify user via WebSocket
+            const client = clients.get(user.id);
+            if (client && client.ws.readyState === WebSocket.OPEN) {
+              client.ws.send(JSON.stringify({
+                type: "membership_revoked",
+                data: { 
+                  conversationId: conv.id, 
+                  reason: "Token no longer held",
+                  tokenName: tokenGate.tokenName,
+                },
+              }));
+            }
+          } else {
+            await storage.updateParticipantValidation(conv.id, user.id);
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[TokenGate] Error validating memberships:", error);
+    }
+  }, 300000); // 5 minutes
 
   // Background cleanup for expired ephemeral messages (runs every 30 seconds)
   setInterval(async () => {

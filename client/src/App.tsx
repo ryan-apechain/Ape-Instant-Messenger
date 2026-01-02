@@ -10,6 +10,7 @@ import { setActiveQueryClient } from "@/lib/queryClient";
 import Landing from "@/pages/Landing";
 import Messenger from "@/pages/Messenger";
 import Docs from "@/pages/Docs";
+import Invite from "@/pages/Invite";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -18,6 +19,7 @@ function Router() {
       <Route path="/" component={Landing} />
       <Route path="/messenger" component={Messenger} />
       <Route path="/docs" component={Docs} />
+      <Route path="/invite/:code" component={Invite} />
       <Route component={NotFound} />
     </Switch>
   );

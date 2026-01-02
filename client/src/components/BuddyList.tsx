@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, UserPlus, Users, Search, Settings, LogOut, Check, X, Sparkles, MessageCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, UserPlus, Users, Search, Settings, LogOut, Check, X, Sparkles, MessageCircle, Shield } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -23,6 +23,7 @@ interface BuddyListProps {
   onOpenProfile: () => void;
   onOpenUserSearch: () => void;
   onOpenGroupChat: () => void;
+  onOpenTokenGated: () => void;
   onOpenDirectory: () => void;
   selectedUserId?: string;
   selectedConversationId?: string;
@@ -40,6 +41,7 @@ export function BuddyList({
   onOpenProfile,
   onOpenUserSearch,
   onOpenGroupChat,
+  onOpenTokenGated,
   onOpenDirectory,
   selectedUserId,
   selectedConversationId,
@@ -526,6 +528,15 @@ export function BuddyList({
             >
               <Users className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
               <span className="text-xs">Group</span>
+            </RetroButton>
+            <RetroButton
+              size="sm"
+              onClick={onOpenTokenGated}
+              className="flex-1 whitespace-nowrap"
+              data-testid="button-token-gated"
+            >
+              <Shield className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
+              <span className="text-xs">Gated</span>
             </RetroButton>
             <RetroButton
               size="sm"

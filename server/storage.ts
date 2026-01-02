@@ -6,6 +6,7 @@ import {
   friendCategories,
   conversations,
   conversationParticipants,
+  conversationTokenGates,
   messages,
   reactions,
   tips,
@@ -27,6 +28,7 @@ import {
   type InsertConversation,
   type ConversationParticipant,
   type InsertConversationParticipant,
+  type ConversationTokenGate,
   type Message,
   type InsertMessage,
   type Reaction,
@@ -133,6 +135,27 @@ export interface IStorage {
 
   // User Directory
   listAllUsers(options: { search?: string; limit?: number; cursor?: string; excludeUserId?: string }): Promise<{ users: User[]; nextCursor?: string }>;
+
+  // Token-Gated Chats
+  createTokenGatedConversation(params: {
+    name: string;
+    createdBy: string;
+    inviteCode: string;
+    contractAddress: string;
+    tokenStandard: string;
+    tokenId?: string;
+    minBalance: string;
+    tokenName?: string;
+    tokenSymbol?: string;
+  }): Promise<Conversation>;
+  getConversationByInviteCode(inviteCode: string): Promise<Conversation | undefined>;
+  getTokenGate(conversationId: string): Promise<ConversationTokenGate | undefined>;
+  getTokenGatedConversations(userId: string): Promise<any[]>;
+  getAllTokenGatedConversations(): Promise<Conversation[]>;
+  getConversationParticipants(conversationId: string): Promise<ConversationParticipant[]>;
+  addConversationParticipant(conversationId: string, userId: string): Promise<void>;
+  removeConversationParticipant(conversationId: string, userId: string): Promise<void>;
+  updateParticipantValidation(conversationId: string, userId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -897,6 +920,139 @@ export class DatabaseStorage implements IStorage {
     const nextCursor = hasMore ? resultUsers[resultUsers.length - 1].username : undefined;
 
     return { users: resultUsers, nextCursor: nextCursor || undefined };
+  }
+
+  // Token-Gated Chats
+  async createTokenGatedConversation(params: {
+    name: string;
+    createdBy: string;
+    inviteCode: string;
+    contractAddress: string;
+    tokenStandard: string;
+    tokenId?: string;
+    minBalance: string;
+    tokenName?: string;
+    tokenSymbol?: string;
+  }): Promise<Conversation> {
+    const [conversation] = await db
+      .insert(conversations)
+      .values({
+        name: params.name,
+        createdBy: params.createdBy,
+        isGroup: true,
+        isTokenGated: true,
+        inviteCode: params.inviteCode,
+      })
+      .returning();
+
+    // Add the token gate configuration
+    await db.insert(conversationTokenGates).values({
+      conversationId: conversation.id,
+      contractAddress: params.contractAddress,
+      tokenStandard: params.tokenStandard,
+      tokenId: params.tokenId,
+      minBalance: params.minBalance,
+      tokenName: params.tokenName,
+      tokenSymbol: params.tokenSymbol,
+    });
+
+    // Add creator as first participant
+    await db.insert(conversationParticipants).values({
+      conversationId: conversation.id,
+      userId: params.createdBy,
+      lastTokenValidatedAt: new Date(),
+    });
+
+    return conversation;
+  }
+
+  async getConversationByInviteCode(inviteCode: string): Promise<Conversation | undefined> {
+    const [conversation] = await db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.inviteCode, inviteCode));
+    return conversation;
+  }
+
+  async getTokenGate(conversationId: string): Promise<ConversationTokenGate | undefined> {
+    const [gate] = await db
+      .select()
+      .from(conversationTokenGates)
+      .where(eq(conversationTokenGates.conversationId, conversationId));
+    return gate;
+  }
+
+  async getTokenGatedConversations(userId: string): Promise<any[]> {
+    const userConversations = await db
+      .select({
+        conversation: conversations,
+        tokenGate: conversationTokenGates,
+      })
+      .from(conversations)
+      .innerJoin(
+        conversationParticipants,
+        eq(conversations.id, conversationParticipants.conversationId)
+      )
+      .leftJoin(
+        conversationTokenGates,
+        eq(conversations.id, conversationTokenGates.conversationId)
+      )
+      .where(
+        and(
+          eq(conversationParticipants.userId, userId),
+          eq(conversations.isTokenGated, true)
+        )
+      );
+
+    return userConversations.map((c) => ({
+      ...c.conversation,
+      tokenGate: c.tokenGate,
+    }));
+  }
+
+  async getAllTokenGatedConversations(): Promise<Conversation[]> {
+    return db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.isTokenGated, true));
+  }
+
+  async getConversationParticipants(conversationId: string): Promise<ConversationParticipant[]> {
+    return db
+      .select()
+      .from(conversationParticipants)
+      .where(eq(conversationParticipants.conversationId, conversationId));
+  }
+
+  async addConversationParticipant(conversationId: string, usrId: string): Promise<void> {
+    await db.insert(conversationParticipants).values({
+      conversationId,
+      userId: usrId,
+      lastTokenValidatedAt: new Date(),
+    });
+  }
+
+  async removeConversationParticipant(conversationId: string, usrId: string): Promise<void> {
+    await db
+      .delete(conversationParticipants)
+      .where(
+        and(
+          eq(conversationParticipants.conversationId, conversationId),
+          eq(conversationParticipants.userId, usrId)
+        )
+      );
+  }
+
+  async updateParticipantValidation(conversationId: string, usrId: string): Promise<void> {
+    await db
+      .update(conversationParticipants)
+      .set({ lastTokenValidatedAt: new Date() })
+      .where(
+        and(
+          eq(conversationParticipants.conversationId, conversationId),
+          eq(conversationParticipants.userId, usrId)
+        )
+      );
   }
 }
 

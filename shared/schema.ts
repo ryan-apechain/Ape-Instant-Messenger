@@ -47,6 +47,22 @@ export const conversations = pgTable("conversations", {
   createdBy: varchar("created_by", { length: 255 }).notNull().references(() => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   lastMessageAt: timestamp("last_message_at").defaultNow().notNull(),
+  // Token gating fields
+  isTokenGated: boolean("is_token_gated").default(false).notNull(),
+  inviteCode: varchar("invite_code", { length: 50 }).unique(),
+});
+
+// Token gate configuration for conversations
+export const conversationTokenGates = pgTable("conversation_token_gates", {
+  id: varchar("id", { length: 255 }).primaryKey().default(sql`gen_random_uuid()`),
+  conversationId: varchar("conversation_id", { length: 255 }).notNull().references(() => conversations.id, { onDelete: "cascade" }).unique(),
+  contractAddress: varchar("contract_address", { length: 255 }).notNull(),
+  tokenStandard: varchar("token_standard", { length: 20 }).notNull(), // "erc20", "erc721", "erc1155"
+  tokenId: varchar("token_id", { length: 255 }), // For ERC1155, optional for ERC721
+  minBalance: varchar("min_balance", { length: 78 }).default("1").notNull(), // Minimum balance required (string for big numbers)
+  tokenName: varchar("token_name", { length: 100 }), // Cached token name for display
+  tokenSymbol: varchar("token_symbol", { length: 20 }), // Cached token symbol
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 // Conversation participants
@@ -55,6 +71,7 @@ export const conversationParticipants = pgTable("conversation_participants", {
   userId: varchar("user_id", { length: 255 }).notNull().references(() => users.id, { onDelete: "cascade" }),
   joinedAt: timestamp("joined_at").defaultNow().notNull(),
   lastReadAt: timestamp("last_read_at"),
+  lastTokenValidatedAt: timestamp("last_token_validated_at"), // For token-gated chats
 }, (table) => ({
   pk: primaryKey({ columns: [table.conversationId, table.userId] }),
 }));
@@ -209,6 +226,11 @@ export const conversationsRelations = relations(conversations, ({ one, many }) =
   creator: one(users, { fields: [conversations.createdBy], references: [users.id] }),
   participants: many(conversationParticipants),
   messages: many(messages),
+  tokenGate: one(conversationTokenGates),
+}));
+
+export const conversationTokenGatesRelations = relations(conversationTokenGates, ({ one }) => ({
+  conversation: one(conversations, { fields: [conversationTokenGates.conversationId], references: [conversations.id] }),
 }));
 
 export const conversationParticipantsRelations = relations(conversationParticipants, ({ one }) => ({
@@ -239,6 +261,7 @@ export const insertUserSchema = createInsertSchema(users).omit({ id: true, creat
 export const insertFriendCategorySchema = createInsertSchema(friendCategories).omit({ id: true });
 export const insertFriendSchema = createInsertSchema(friends).omit({ id: true, createdAt: true });
 export const insertConversationSchema = createInsertSchema(conversations).omit({ id: true, createdAt: true, lastMessageAt: true });
+export const insertConversationTokenGateSchema = createInsertSchema(conversationTokenGates).omit({ id: true, createdAt: true });
 export const insertConversationParticipantSchema = createInsertSchema(conversationParticipants).omit({ joinedAt: true });
 export const insertMessageSchema = createInsertSchema(messages).omit({ id: true, createdAt: true });
 export const insertReactionSchema = createInsertSchema(reactions).omit({ id: true, createdAt: true });
@@ -261,6 +284,8 @@ export type Friend = typeof friends.$inferSelect;
 export type InsertFriend = z.infer<typeof insertFriendSchema>;
 export type Conversation = typeof conversations.$inferSelect;
 export type InsertConversation = z.infer<typeof insertConversationSchema>;
+export type ConversationTokenGate = typeof conversationTokenGates.$inferSelect;
+export type InsertConversationTokenGate = z.infer<typeof insertConversationTokenGateSchema>;
 export type ConversationParticipant = typeof conversationParticipants.$inferSelect;
 export type InsertConversationParticipant = z.infer<typeof insertConversationParticipantSchema>;
 export type Message = typeof messages.$inferSelect;
@@ -302,6 +327,7 @@ export type ConversationWithDetails = Conversation & {
   participants: (ConversationParticipant & { user: User })[]; 
   lastMessage?: MessageWithSender;
   unreadCount?: number;
+  tokenGate?: ConversationTokenGate;
 };
 export type PollWithDetails = Poll & {
   options: (PollOption & { votes: PollVote[]; voteCount: number })[];
