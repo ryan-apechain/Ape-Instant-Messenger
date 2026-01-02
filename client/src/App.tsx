@@ -24,18 +24,18 @@ function Router() {
 
 function App() {
   return (
-    <ThemeProvider>
-      <GlyphWalletProvider askForSignature={true}>
-        <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <GlyphWalletProvider askForSignature={true}>
           <AuthProvider>
             <TooltipProvider>
               <Router />
               <Toaster />
             </TooltipProvider>
           </AuthProvider>
-        </QueryClientProvider>
-      </GlyphWalletProvider>
-    </ThemeProvider>
+        </GlyphWalletProvider>
+      </ThemeProvider>
+    </QueryClientProvider>
   );
 }
 
