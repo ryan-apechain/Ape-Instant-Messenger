@@ -508,33 +508,33 @@ export function BuddyList({
               />
             </div>
           </div>
-          <div className="flex items-center gap-2 md:gap-1">
+          <div className="flex items-stretch gap-2 md:gap-1">
             <RetroButton
               size="sm"
               onClick={onOpenUserSearch}
-              className="flex-1 min-h-[40px] md:min-h-0"
+              className="flex-1 whitespace-nowrap"
               data-testid="button-add-buddy"
             >
-              <UserPlus className="w-4 h-4 md:w-3 md:h-3" />
-              <span className="text-sm md:text-xs">Add Buddy</span>
+              <UserPlus className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
+              <span className="text-xs">Add Buddy</span>
             </RetroButton>
             <RetroButton
               size="sm"
               onClick={onOpenGroupChat}
-              className="flex-1 min-h-[40px] md:min-h-0"
+              className="flex-1 whitespace-nowrap"
               data-testid="button-group-chat"
             >
-              <Users className="w-4 h-4 md:w-3 md:h-3" />
-              <span className="text-sm md:text-xs">Create Group</span>
+              <Users className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
+              <span className="text-xs">Group</span>
             </RetroButton>
             <RetroButton
               size="sm"
               onClick={onOpenDirectory}
-              className="flex-1 min-h-[40px] md:min-h-0"
+              className="flex-1 whitespace-nowrap"
               data-testid="button-user-directory"
             >
-              <Users className="w-4 h-4 md:w-3 md:h-3" />
-              <span className="text-sm md:text-xs">Directory</span>
+              <Users className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
+              <span className="text-xs">Directory</span>
             </RetroButton>
           </div>
         </div>
