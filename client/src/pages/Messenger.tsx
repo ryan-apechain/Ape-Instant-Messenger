@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
 import { BuddyList } from "@/components/BuddyList";
 import { ChatWindow } from "@/components/ChatWindow";
 import { ProfileModal } from "@/components/ProfileModal";
@@ -34,6 +34,7 @@ export default function Messenger() {
   // Fetch user preferences for notification sounds
   const { data: userPreferences } = useQuery<UserPreferences>({
     queryKey: ["/api/preferences"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!user,
   });
   
@@ -93,6 +94,7 @@ export default function Messenger() {
 
   const { data: conversations = [], isLoading: conversationsLoading } = useQuery<ConversationWithDetails[]>({
     queryKey: ["/api/conversations"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!user,
     refetchInterval: wsConnected ? 30000 : 5000, // Longer polling when WebSocket is connected
   });
@@ -156,10 +158,9 @@ export default function Messenger() {
     setMobileView('chat');
   };
 
-  // Show loading while authentication is in progress or initial data is loading
+  // Show loading only while authentication is actively in progress
   const isAuthenticating = walletConnected && !user && !sessionToken;
-  const isInitialLoad = isAuthenticated && conversationsLoading && conversations.length === 0;
-  const showLoading = isLoading || loginPending || isAuthenticating || isInitialLoad || (!isAuthenticated && !isLoading);
+  const showLoading = loginPending || isAuthenticating;
   
   if (showLoading) {
     return (

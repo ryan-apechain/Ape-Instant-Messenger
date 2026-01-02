@@ -10,7 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
 import type { FriendWithUser, FriendCategory, User, Friend, ConversationWithDetails } from "@shared/schema";
 
 interface PendingFriendRequest extends Friend {
@@ -54,23 +54,27 @@ export function BuddyList({
 
   const { data: friendsData } = useQuery<{ friends: FriendWithUser[]; categories: FriendCategory[] }>({
     queryKey: ["/api/friends"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!user,
   });
 
   const { data: pendingRequests = [] } = useQuery<PendingFriendRequest[]>({
     queryKey: ["/api/friends/pending"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!user,
     refetchInterval: 10000,
   });
 
   const { data: suggestedBuddies = [] } = useQuery<User[]>({
     queryKey: ["/api/users/suggested"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!user,
     refetchInterval: 60000, // Refresh every minute
   });
 
   const { data: conversations = [] } = useQuery<ConversationWithDetails[]>({
     queryKey: ["/api/conversations"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!user,
     refetchInterval: 30000,
   });

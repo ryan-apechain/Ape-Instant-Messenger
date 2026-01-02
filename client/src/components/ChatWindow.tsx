@@ -11,7 +11,7 @@ import { ThemeSettingsModal, THEME_STYLES } from "@/components/ThemeSettingsModa
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useWebSocket } from "@/hooks/use-websocket";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import type { User, MessageWithSender, ConversationWithDetails } from "@shared/schema";
 import { format } from "date-fns";
@@ -79,6 +79,7 @@ interface PollMessageProps {
 function PollMessage({ messageId, onVote, isVoting, isDark }: PollMessageProps) {
   const { data: pollData, isLoading } = useQuery<PollData>({
     queryKey: [`/api/messages/${messageId}/poll`],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!messageId,
   });
 
@@ -219,11 +220,13 @@ export function ChatWindow({
 
   const { data: userPreferences } = useQuery<UserPreferencesData>({
     queryKey: ["/api/preferences"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!user,
   });
 
   const { data: convPreferences } = useQuery<ConversationPreferencesData>({
     queryKey: ["/api/conversations", conversation?.id, "preferences"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!conversation?.id,
   });
 
@@ -233,6 +236,7 @@ export function ChatWindow({
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!conversation?.id,
     refetchInterval: 3000,
   });
