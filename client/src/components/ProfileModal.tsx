@@ -159,7 +159,13 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
       let glyphCheckSucceeded = false;
       
       try {
-        const result = await checkOwnership({ contractAddress });
+        // Include delegates to check all associated wallets (linked wallets included by default)
+        const result = await checkOwnership({ 
+          contractAddress,
+          includeDelegates: true,
+        });
+        
+        console.log(`[NFT] Glyph check for ${contractAddress}:`, result);
         
         if (result.result && result.tokens && result.tokens.length > 0) {
           glyphCheckSucceeded = true;
