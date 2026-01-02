@@ -43,11 +43,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return response.json();
     },
     onSuccess: (data) => {
+      console.log("[Auth] Login success, setting user and session");
       setUser(data.user);
       if (data.sessionToken) {
         setSessionToken(data.sessionToken);
         localStorage.setItem(SESSION_TOKEN_KEY, data.sessionToken);
         queryClient.invalidateQueries();
+        
+        // Force navigation to messenger after successful login
+        // This ensures navigation happens even if useEffect in Landing doesn't fire
+        if (data.user?.isProfileComplete) {
+          console.log("[Auth] Profile complete, navigating to messenger");
+          window.location.href = "/messenger";
+        }
       }
     },
     onError: (error: Error) => {
