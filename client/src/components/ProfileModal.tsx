@@ -1,7 +1,7 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import { Camera, X, Check, Twitter, Send as Telegram, Mail, Upload, Loader2, Image as ImageIcon, Eye, EyeOff, Link2 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useGlyph } from "@use-glyph/sdk-react";
+import { useGlyph, useGlyphOwnershipCheck } from "@use-glyph/sdk-react";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { RetroInput } from "@/components/retro/RetroInput";
@@ -44,6 +44,11 @@ interface NFTAsset {
   collection: string;
   ownerWallet?: string;
   isLinked?: boolean;
+  isDelegated?: boolean;
+}
+
+interface VerifiedNFT extends NFTAsset {
+  verified: boolean;
 }
 
 export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: ProfileModalProps) {
@@ -53,8 +58,11 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   const isDark = theme === "dark";
   const fileInputRef = useRef<HTMLInputElement>(null);
   
-  // Get Glyph user to access linked accounts
+  // Get Glyph user and ownership check hook for linked wallet support
   const { user: glyphUser, ready: glyphReady } = useGlyph();
+  
+  // useGlyphOwnershipCheck verifies NFT ownership including linked wallets and delegates
+  const { checkOwnership, isOwnershipCheckLoading } = useGlyphOwnershipCheck();
 
   const [username, setUsername] = useState(user?.username || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -66,51 +74,11 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   const [selectedNft, setSelectedNft] = useState<NFTAsset | null>(null);
   const [pfpTab, setPfpTab] = useState<string>("upload");
   const [readReceiptsEnabled, setReadReceiptsEnabled] = useState(user?.readReceiptsEnabled !== false);
-  const [manualLinkedWallet, setManualLinkedWallet] = useState<string>("");
-
-  // Extract all wallet addresses from Glyph (main + linked wallets)
-  const allWalletAddresses = useMemo(() => {
-    const addresses: string[] = [];
-    
-    // Add main wallet
-    if (walletAddress) {
-      addresses.push(walletAddress);
-    }
-    
-    // Try to add linked wallets from Glyph user (Glyph is built on Privy which provides linkedAccounts)
-    if (glyphReady && glyphUser) {
-      // Check various possible locations for linked accounts
-      const linkedAccounts = (glyphUser as any).linkedAccounts || (glyphUser as any).wallets || [];
-      if (Array.isArray(linkedAccounts)) {
-        linkedAccounts.forEach((account: any) => {
-          const accountAddress = account.address || account.wallet || account;
-          if (typeof accountAddress === 'string' && accountAddress.startsWith('0x')) {
-            const addr = accountAddress.toLowerCase();
-            if (!addresses.some(a => a.toLowerCase() === addr)) {
-              addresses.push(accountAddress);
-            }
-          } else if ((account.type === 'wallet' || account.type === 'smart_wallet') && account.address) {
-            const addr = account.address.toLowerCase();
-            if (!addresses.some(a => a.toLowerCase() === addr)) {
-              addresses.push(account.address);
-            }
-          }
-        });
-      }
-    }
-    
-    // Add manually entered linked wallet if provided
-    if (manualLinkedWallet && manualLinkedWallet.startsWith('0x') && manualLinkedWallet.length === 42) {
-      const addr = manualLinkedWallet.toLowerCase();
-      if (!addresses.some(a => a.toLowerCase() === addr)) {
-        addresses.push(manualLinkedWallet);
-      }
-    }
-    
-    return addresses;
-  }, [walletAddress, glyphUser, glyphReady, manualLinkedWallet]);
-
-  const hasLinkedWallets = allWalletAddresses.length > 1;
+  
+  // State for verified NFTs (including from linked wallets via Glyph ownership check)
+  const [verifiedNfts, setVerifiedNfts] = useState<VerifiedNFT[]>([]);
+  const [isVerifyingOwnership, setIsVerifyingOwnership] = useState(false);
+  const [hasLinkedWalletNfts, setHasLinkedWalletNfts] = useState(false);
 
   const { uploadFile, isUploading } = useUpload({
     onSuccess: (response) => {
@@ -130,33 +98,139 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
     },
   });
 
-  // Fetch NFTs from all wallets (main + linked)
-  const { data: nfts, isLoading: isLoadingNfts } = useQuery<NFTAsset[]>({
-    queryKey: ["/api/nfts/multi", allWalletAddresses],
+  // Fetch NFTs from primary wallet first to discover contracts
+  const { data: primaryNfts, isLoading: isLoadingPrimaryNfts } = useQuery<NFTAsset[]>({
+    queryKey: ["/api/nfts", walletAddress],
     queryFn: async () => {
-      if (allWalletAddresses.length === 0) return [];
+      if (!walletAddress) return [];
       
-      const response = await fetch("/api/nfts/multi", {
-        method: "POST",
+      const response = await fetch(`/api/nfts/${walletAddress}`, {
         headers: {
-          "Content-Type": "application/json",
           "x-session-token": localStorage.getItem("ape_im_session_token") || "",
         },
-        body: JSON.stringify({ walletAddresses: allWalletAddresses }),
       });
       
       if (!response.ok) return [];
-      
-      const data = await response.json();
-      
-      // Mark which NFTs are from linked wallets
-      return data.map((nft: NFTAsset) => ({
-        ...nft,
-        isLinked: nft.ownerWallet?.toLowerCase() !== walletAddress?.toLowerCase(),
-      }));
+      return response.json();
     },
-    enabled: allWalletAddresses.length > 0 && pfpTab === "nft",
+    enabled: !!walletAddress && pfpTab === "nft",
   });
+
+  // Verify ownership through Glyph (includes linked wallets and delegates)
+  const verifyOwnershipForContracts = useCallback(async (nfts: NFTAsset[]) => {
+    if (!nfts || nfts.length === 0) {
+      setVerifiedNfts([]);
+      return;
+    }
+
+    // If checkOwnership is not available, just use the primary wallet NFTs
+    if (!checkOwnership) {
+      setVerifiedNfts(nfts.map(nft => ({ ...nft, verified: true })));
+      return;
+    }
+
+    setIsVerifyingOwnership(true);
+    
+    // Get unique contract addresses
+    const contractSet = new Set(nfts.map(nft => nft.contractAddress));
+    const uniqueContracts = Array.from(contractSet);
+    
+    const allVerifiedNfts: VerifiedNFT[] = [];
+    let foundLinkedWalletNfts = false;
+    
+    // For each contract, check ownership via Glyph (includes linked wallets)
+    for (const contractAddress of uniqueContracts) {
+      try {
+        const result = await checkOwnership({ contractAddress });
+        
+        if (result.result && result.tokens && result.tokens.length > 0) {
+          // Get NFT metadata for each owned token
+          for (const token of result.tokens) {
+            // Check if this token is from a linked wallet or delegated
+            const isLinked = token.linked || false;
+            const isDelegated = token.delegated || false;
+            
+            if (isLinked || isDelegated) {
+              foundLinkedWalletNfts = true;
+            }
+            
+            // Find matching NFT from primary list or create new entry
+            const existingNft = nfts.find(
+              nft => nft.contractAddress.toLowerCase() === contractAddress.toLowerCase() && 
+                     nft.tokenId === String(token.id)
+            );
+            
+            if (existingNft) {
+              allVerifiedNfts.push({
+                ...existingNft,
+                verified: true,
+                isLinked,
+                isDelegated,
+                ownerWallet: token.owner,
+              });
+            } else {
+              // NFT from linked wallet - fetch metadata
+              try {
+                const metadataResponse = await fetch(`/api/nfts/metadata/${contractAddress}/${token.id}`, {
+                  headers: {
+                    "x-session-token": localStorage.getItem("ape_im_session_token") || "",
+                  },
+                });
+                
+                if (metadataResponse.ok) {
+                  const metadata = await metadataResponse.json();
+                  allVerifiedNfts.push({
+                    contractAddress,
+                    tokenId: String(token.id),
+                    name: metadata.name || `Token #${token.id}`,
+                    image: metadata.image || "",
+                    collection: metadata.collection || "Unknown Collection",
+                    verified: true,
+                    isLinked,
+                    isDelegated,
+                    ownerWallet: token.owner,
+                  });
+                }
+              } catch (e) {
+                // Skip NFTs we can't get metadata for
+              }
+            }
+          }
+        }
+      } catch (e) {
+        // If ownership check fails for a contract, include primary wallet NFTs as-is
+        const contractNfts = nfts.filter(
+          nft => nft.contractAddress.toLowerCase() === contractAddress.toLowerCase()
+        );
+        allVerifiedNfts.push(...contractNfts.map(nft => ({ ...nft, verified: true })));
+      }
+    }
+    
+    // Deduplicate by contract+tokenId
+    const seen = new Set<string>();
+    const deduped = allVerifiedNfts.filter(nft => {
+      const key = `${nft.contractAddress.toLowerCase()}-${nft.tokenId}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    
+    setHasLinkedWalletNfts(foundLinkedWalletNfts);
+    setVerifiedNfts(deduped);
+    setIsVerifyingOwnership(false);
+  }, [checkOwnership]);
+
+  // When primary NFTs load, verify ownership via Glyph
+  useEffect(() => {
+    if (primaryNfts && primaryNfts.length > 0 && pfpTab === "nft" && glyphReady) {
+      verifyOwnershipForContracts(primaryNfts);
+    } else if (primaryNfts && primaryNfts.length === 0) {
+      setVerifiedNfts([]);
+    }
+  }, [primaryNfts, pfpTab, glyphReady, verifyOwnershipForContracts]);
+
+  const isLoadingNfts = isLoadingPrimaryNfts || isVerifyingOwnership || isOwnershipCheckLoading;
+  const nfts = verifiedNfts;
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -337,31 +411,18 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                   </TabsContent>
 
                   <TabsContent value="nft" className="mt-0">
-                    <div className="space-y-2 mb-2">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={manualLinkedWallet}
-                          onChange={(e) => setManualLinkedWallet(e.target.value)}
-                          placeholder="Add linked wallet address (0x...)"
-                          className={cn(
-                            "flex-1 text-[10px] px-2 py-1 border rounded-sm",
-                            isDark ? "bg-[#2a2a2a] border-[#404040]" : "bg-white border-[#c0c0c0]"
-                          )}
-                          data-testid="input-linked-wallet"
-                        />
+                    {hasLinkedWalletNfts && (
+                      <div className="flex items-center gap-1 mb-2 text-[9px] text-muted-foreground">
+                        <Link2 className="w-3 h-3" />
+                        <span>Includes NFTs from linked wallets (verified by Glyph)</span>
                       </div>
-                      {hasLinkedWallets && (
-                        <div className="flex items-center gap-1 text-[9px] text-muted-foreground">
-                          <Link2 className="w-3 h-3" />
-                          <span>Showing NFTs from {allWalletAddresses.length} wallet{allWalletAddresses.length > 1 ? 's' : ''}</span>
-                        </div>
-                      )}
-                    </div>
+                    )}
                     {isLoadingNfts ? (
                       <div className="flex items-center justify-center py-4">
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span className="text-xs ml-2">Loading NFTs{hasLinkedWallets ? " from all wallets" : ""}...</span>
+                        <span className="text-xs ml-2">
+                          {isVerifyingOwnership ? "Verifying ownership..." : "Loading NFTs..."}
+                        </span>
                       </div>
                     ) : nfts && nfts.length > 0 ? (
                       <div className="grid grid-cols-4 gap-1 max-h-24 overflow-y-auto">
@@ -375,7 +436,13 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                                 ? "border-aim-blue ring-1 ring-aim-blue"
                                 : "border-transparent hover:border-muted-foreground/50"
                             )}
-                            title={nft.isLinked ? `From linked wallet: ${nft.ownerWallet?.slice(0, 6)}...${nft.ownerWallet?.slice(-4)}` : nft.name}
+                            title={
+                              nft.isLinked 
+                                ? `From linked wallet: ${nft.ownerWallet?.slice(0, 6)}...${nft.ownerWallet?.slice(-4)}` 
+                                : nft.isDelegated 
+                                  ? `Delegated: ${nft.ownerWallet?.slice(0, 6)}...${nft.ownerWallet?.slice(-4)}`
+                                  : nft.name
+                            }
                             data-testid={`button-nft-${nft.tokenId}`}
                           >
                             <img
@@ -383,8 +450,14 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                               alt={nft.name}
                               className="w-full h-full object-cover"
                             />
-                            {nft.isLinked && (
-                              <div className="absolute top-0.5 right-0.5 bg-aim-blue rounded-full p-0.5" title="From linked wallet">
+                            {(nft.isLinked || nft.isDelegated) && (
+                              <div 
+                                className={cn(
+                                  "absolute top-0.5 right-0.5 rounded-full p-0.5",
+                                  nft.isDelegated ? "bg-amber-500" : "bg-aim-blue"
+                                )} 
+                                title={nft.isDelegated ? "Delegated NFT" : "From linked wallet"}
+                              >
                                 <Link2 className="w-2 h-2 text-white" />
                               </div>
                             )}
@@ -394,13 +467,10 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                     ) : (
                       <div className="text-center py-3">
                         <p className="text-xs text-muted-foreground">
-                          No NFTs found{hasLinkedWallets ? " in any of your wallets" : " in your wallet"}
+                          No NFTs found in your wallet
                         </p>
                         <p className="text-[9px] text-muted-foreground mt-1">
-                          {hasLinkedWallets 
-                            ? "None of your linked wallets contain NFTs with images"
-                            : "Connect your wallet with NFTs to use them as your profile picture"
-                          }
+                          Link wallets in Glyph to use NFTs from other addresses
                         </p>
                       </div>
                     )}

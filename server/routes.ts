@@ -469,6 +469,45 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // NFT metadata endpoint - Fetch metadata for a specific NFT by contract and tokenId
+  app.get("/api/nfts/metadata/:contractAddress/:tokenId", authMiddleware, async (req, res) => {
+    try {
+      const { contractAddress, tokenId } = req.params;
+      
+      const alchemyApiKey = process.env.ALCHEMY_API_KEY;
+      
+      if (!alchemyApiKey) {
+        return res.status(404).json({ error: "NFT not found" });
+      }
+      
+      // Use Alchemy getNFTMetadata endpoint
+      const url = `https://apechain-mainnet.g.alchemy.com/nft/v3/${alchemyApiKey}/getNFTMetadata?contractAddress=${contractAddress}&tokenId=${tokenId}&refreshCache=false`;
+      
+      const response = await fetch(url, {
+        headers: { "accept": "application/json" }
+      });
+      
+      if (!response.ok) {
+        console.error("Alchemy NFT metadata error:", await response.text());
+        return res.status(404).json({ error: "NFT not found" });
+      }
+      
+      const nft = await response.json();
+      
+      // Transform to our format
+      return res.json({
+        contractAddress: nft.contract?.address || contractAddress,
+        tokenId: nft.tokenId || tokenId,
+        name: nft.name || nft.title || `Token #${tokenId}`,
+        image: nft.image?.cachedUrl || nft.image?.thumbnailUrl || nft.image?.originalUrl || nft.raw?.metadata?.image || "",
+        collection: nft.contract?.name || "Unknown Collection",
+      });
+    } catch (error: any) {
+      console.error("NFT metadata fetch error:", error);
+      return res.status(404).json({ error: "NFT not found" });
+    }
+  });
+
   // GIF search routes - Using GIPHY API
   app.get("/api/gifs/search", authMiddleware, async (req, res) => {
     try {
