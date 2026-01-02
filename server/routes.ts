@@ -404,6 +404,71 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // NFT routes - Fetch NFTs from multiple wallet addresses (for Glyph linked wallets)
+  app.post("/api/nfts/multi", authMiddleware, async (req, res) => {
+    try {
+      const { walletAddresses } = req.body;
+      
+      if (!Array.isArray(walletAddresses) || walletAddresses.length === 0) {
+        return res.json([]);
+      }
+
+      // Using Alchemy NFT API for ApeChain
+      const alchemyApiKey = process.env.ALCHEMY_API_KEY;
+      
+      if (!alchemyApiKey) {
+        return res.json([]);
+      }
+      
+      // Fetch NFTs from all wallet addresses in parallel
+      const allNfts: any[] = [];
+      const seenKeys = new Set<string>();
+      
+      await Promise.all(walletAddresses.map(async (walletAddress: string) => {
+        try {
+          const url = `https://apechain-mainnet.g.alchemy.com/nft/v3/${alchemyApiKey}/getNFTsForOwner?owner=${walletAddress}&withMetadata=true&pageSize=50`;
+          
+          const response = await fetch(url, {
+            headers: { "accept": "application/json" }
+          });
+          
+          if (!response.ok) {
+            console.error(`Alchemy API error for ${walletAddress}:`, await response.text());
+            return;
+          }
+          
+          const data = await response.json();
+          
+          // Transform and add NFTs, including which wallet owns them
+          (data.ownedNfts || []).forEach((nft: any) => {
+            const key = `${nft.contract?.address}-${nft.tokenId}`;
+            if (seenKeys.has(key)) return; // Dedupe
+            seenKeys.add(key);
+            
+            const image = nft.image?.cachedUrl || nft.image?.thumbnailUrl || nft.image?.originalUrl || nft.raw?.metadata?.image || "";
+            if (!image) return; // Skip NFTs without images
+            
+            allNfts.push({
+              contractAddress: nft.contract?.address || "",
+              tokenId: nft.tokenId || "",
+              name: nft.name || nft.title || `Token #${nft.tokenId}`,
+              image,
+              collection: nft.contract?.name || "Unknown Collection",
+              ownerWallet: walletAddress,
+            });
+          });
+        } catch (err) {
+          console.error(`Error fetching NFTs for ${walletAddress}:`, err);
+        }
+      }));
+      
+      return res.json(allNfts);
+    } catch (error: any) {
+      console.error("Multi-wallet NFT fetch error:", error);
+      return res.json([]);
+    }
+  });
+
   // GIF search routes - Using GIPHY API
   app.get("/api/gifs/search", authMiddleware, async (req, res) => {
     try {

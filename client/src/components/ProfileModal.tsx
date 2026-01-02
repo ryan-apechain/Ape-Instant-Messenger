@@ -1,6 +1,7 @@
-import { useState, useRef } from "react";
-import { Camera, X, Check, Twitter, Send as Telegram, Mail, Upload, Loader2, Image as ImageIcon, Eye, EyeOff } from "lucide-react";
+import { useState, useRef, useMemo } from "react";
+import { Camera, X, Check, Twitter, Send as Telegram, Mail, Upload, Loader2, Image as ImageIcon, Eye, EyeOff, Link2 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useGlyph } from "@use-glyph/sdk-react";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { RetroInput } from "@/components/retro/RetroInput";
@@ -41,6 +42,8 @@ interface NFTAsset {
   name: string;
   image: string;
   collection: string;
+  ownerWallet?: string;
+  isLinked?: boolean;
 }
 
 export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: ProfileModalProps) {
@@ -49,6 +52,9 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   const { toast } = useToast();
   const isDark = theme === "dark";
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  // Get Glyph user to access linked accounts
+  const { user: glyphUser, ready: glyphReady } = useGlyph();
 
   const [username, setUsername] = useState(user?.username || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -60,6 +66,51 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
   const [selectedNft, setSelectedNft] = useState<NFTAsset | null>(null);
   const [pfpTab, setPfpTab] = useState<string>("upload");
   const [readReceiptsEnabled, setReadReceiptsEnabled] = useState(user?.readReceiptsEnabled !== false);
+  const [manualLinkedWallet, setManualLinkedWallet] = useState<string>("");
+
+  // Extract all wallet addresses from Glyph (main + linked wallets)
+  const allWalletAddresses = useMemo(() => {
+    const addresses: string[] = [];
+    
+    // Add main wallet
+    if (walletAddress) {
+      addresses.push(walletAddress);
+    }
+    
+    // Try to add linked wallets from Glyph user (Glyph is built on Privy which provides linkedAccounts)
+    if (glyphReady && glyphUser) {
+      // Check various possible locations for linked accounts
+      const linkedAccounts = (glyphUser as any).linkedAccounts || (glyphUser as any).wallets || [];
+      if (Array.isArray(linkedAccounts)) {
+        linkedAccounts.forEach((account: any) => {
+          const accountAddress = account.address || account.wallet || account;
+          if (typeof accountAddress === 'string' && accountAddress.startsWith('0x')) {
+            const addr = accountAddress.toLowerCase();
+            if (!addresses.some(a => a.toLowerCase() === addr)) {
+              addresses.push(accountAddress);
+            }
+          } else if ((account.type === 'wallet' || account.type === 'smart_wallet') && account.address) {
+            const addr = account.address.toLowerCase();
+            if (!addresses.some(a => a.toLowerCase() === addr)) {
+              addresses.push(account.address);
+            }
+          }
+        });
+      }
+    }
+    
+    // Add manually entered linked wallet if provided
+    if (manualLinkedWallet && manualLinkedWallet.startsWith('0x') && manualLinkedWallet.length === 42) {
+      const addr = manualLinkedWallet.toLowerCase();
+      if (!addresses.some(a => a.toLowerCase() === addr)) {
+        addresses.push(manualLinkedWallet);
+      }
+    }
+    
+    return addresses;
+  }, [walletAddress, glyphUser, glyphReady, manualLinkedWallet]);
+
+  const hasLinkedWallets = allWalletAddresses.length > 1;
 
   const { uploadFile, isUploading } = useUpload({
     onSuccess: (response) => {
@@ -79,11 +130,32 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
     },
   });
 
-  // Fetch NFTs from wallet
+  // Fetch NFTs from all wallets (main + linked)
   const { data: nfts, isLoading: isLoadingNfts } = useQuery<NFTAsset[]>({
-    queryKey: ["/api/nfts", walletAddress],
-    queryFn: getQueryFn({ on401: "returnNull" }),
-    enabled: !!walletAddress && pfpTab === "nft",
+    queryKey: ["/api/nfts/multi", allWalletAddresses],
+    queryFn: async () => {
+      if (allWalletAddresses.length === 0) return [];
+      
+      const response = await fetch("/api/nfts/multi", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-session-token": localStorage.getItem("ape_im_session_token") || "",
+        },
+        body: JSON.stringify({ walletAddresses: allWalletAddresses }),
+      });
+      
+      if (!response.ok) return [];
+      
+      const data = await response.json();
+      
+      // Mark which NFTs are from linked wallets
+      return data.map((nft: NFTAsset) => ({
+        ...nft,
+        isLinked: nft.ownerWallet?.toLowerCase() !== walletAddress?.toLowerCase(),
+      }));
+    },
+    enabled: allWalletAddresses.length > 0 && pfpTab === "nft",
   });
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -265,10 +337,31 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                   </TabsContent>
 
                   <TabsContent value="nft" className="mt-0">
+                    <div className="space-y-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={manualLinkedWallet}
+                          onChange={(e) => setManualLinkedWallet(e.target.value)}
+                          placeholder="Add linked wallet address (0x...)"
+                          className={cn(
+                            "flex-1 text-[10px] px-2 py-1 border rounded-sm",
+                            isDark ? "bg-[#2a2a2a] border-[#404040]" : "bg-white border-[#c0c0c0]"
+                          )}
+                          data-testid="input-linked-wallet"
+                        />
+                      </div>
+                      {hasLinkedWallets && (
+                        <div className="flex items-center gap-1 text-[9px] text-muted-foreground">
+                          <Link2 className="w-3 h-3" />
+                          <span>Showing NFTs from {allWalletAddresses.length} wallet{allWalletAddresses.length > 1 ? 's' : ''}</span>
+                        </div>
+                      )}
+                    </div>
                     {isLoadingNfts ? (
                       <div className="flex items-center justify-center py-4">
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span className="text-xs ml-2">Loading NFTs...</span>
+                        <span className="text-xs ml-2">Loading NFTs{hasLinkedWallets ? " from all wallets" : ""}...</span>
                       </div>
                     ) : nfts && nfts.length > 0 ? (
                       <div className="grid grid-cols-4 gap-1 max-h-24 overflow-y-auto">
@@ -277,11 +370,12 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                             key={`${nft.contractAddress}-${nft.tokenId}`}
                             onClick={() => handleNftSelect(nft)}
                             className={cn(
-                              "aspect-square rounded-sm overflow-hidden border-2 transition-all",
+                              "aspect-square rounded-sm overflow-hidden border-2 transition-all relative",
                               selectedNft?.tokenId === nft.tokenId && selectedNft?.contractAddress === nft.contractAddress
                                 ? "border-aim-blue ring-1 ring-aim-blue"
                                 : "border-transparent hover:border-muted-foreground/50"
                             )}
+                            title={nft.isLinked ? `From linked wallet: ${nft.ownerWallet?.slice(0, 6)}...${nft.ownerWallet?.slice(-4)}` : nft.name}
                             data-testid={`button-nft-${nft.tokenId}`}
                           >
                             <img
@@ -289,16 +383,24 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
                               alt={nft.name}
                               className="w-full h-full object-cover"
                             />
+                            {nft.isLinked && (
+                              <div className="absolute top-0.5 right-0.5 bg-aim-blue rounded-full p-0.5" title="From linked wallet">
+                                <Link2 className="w-2 h-2 text-white" />
+                              </div>
+                            )}
                           </button>
                         ))}
                       </div>
                     ) : (
                       <div className="text-center py-3">
                         <p className="text-xs text-muted-foreground">
-                          No NFTs found in your wallet
+                          No NFTs found{hasLinkedWallets ? " in any of your wallets" : " in your wallet"}
                         </p>
                         <p className="text-[9px] text-muted-foreground mt-1">
-                          Connect your wallet with NFTs to use them as your profile picture
+                          {hasLinkedWallets 
+                            ? "None of your linked wallets contain NFTs with images"
+                            : "Connect your wallet with NFTs to use them as your profile picture"
+                          }
                         </p>
                       </div>
                     )}

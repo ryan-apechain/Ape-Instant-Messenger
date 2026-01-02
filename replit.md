@@ -52,6 +52,10 @@ Ape Instant Messenger is a nostalgic AOL Instant Messenger-style chat applicatio
    - On-chain ownership verification via ApeChain RPC
    - Background validation every 5 minutes with automatic revocation
    - Real-time WebSocket notifications when access is revoked
+9. **NFT Profile Pictures** - Use NFTs from linked wallets as profile pictures
+   - Supports multiple wallet addresses via Glyph linked accounts
+   - Manual linked wallet input for users with external wallets
+   - Fetches NFTs from all linked wallets with deduplication
 
 ## Design Guidelines
 - **ApeChain Brand Colors**: Primary Blue (#1D3FE7), Dark Blue (#142B99), Light Blue (#E8EDFF)
