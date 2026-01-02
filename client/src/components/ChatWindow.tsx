@@ -1012,10 +1012,14 @@ export function ChatWindow({
                       ) : msg.messageType === "feel" && (msg.formatting as any)?.feelImageUrl ? (
                         <div className="flex flex-col items-center gap-1">
                           <img 
-                            src={(msg.formatting as any).feelImageUrl} 
+                            src={((msg.formatting as any).feelImageUrl as string).replace("ipfs.io/ipfs", "cloudflare-ipfs.com/ipfs")} 
                             alt={(msg.formatting as any).feelName || "Feels sticker"} 
                             className="w-24 h-24 object-contain"
                             loading="lazy"
+                            onError={(e) => {
+                              // Fallback if IPFS fails
+                              e.currentTarget.style.display = "none";
+                            }}
                           />
                           <span className="text-[10px] text-muted-foreground">
                             {(msg.formatting as any).feelName}

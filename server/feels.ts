@@ -83,8 +83,8 @@ async function fetchTokenMetadata(tokenId: number): Promise<any | null> {
     const hexId = tokenId.toString(16).padStart(64, "0");
     const resolvedUri = (uri as string).replace("{id}", hexId);
 
-    // Convert IPFS URI to HTTP if needed
-    const httpUri = resolvedUri.replace("ipfs://", "https://ipfs.io/ipfs/");
+    // Convert IPFS URI to HTTP if needed - use Cloudflare gateway for better reliability
+    const httpUri = resolvedUri.replace("ipfs://", "https://cloudflare-ipfs.com/ipfs/");
 
     // Fetch metadata
     const response = await fetch(httpUri, { 
@@ -156,15 +156,15 @@ export async function getUserFeels(walletAddress: string): Promise<Feel[]> {
       const metadata = await fetchTokenMetadata(tokenId);
       
       if (metadata) {
-        // Convert IPFS image URLs to HTTP
+        // Convert IPFS image URLs to HTTP - use Cloudflare gateway for reliability
         let imageUrl = metadata.image || metadata.animation_url || "";
         if (imageUrl.startsWith("ipfs://")) {
-          imageUrl = imageUrl.replace("ipfs://", "https://ipfs.io/ipfs/");
+          imageUrl = imageUrl.replace("ipfs://", "https://cloudflare-ipfs.com/ipfs/");
         }
 
         let animationUrl = metadata.animation_url || "";
         if (animationUrl.startsWith("ipfs://")) {
-          animationUrl = animationUrl.replace("ipfs://", "https://ipfs.io/ipfs/");
+          animationUrl = animationUrl.replace("ipfs://", "https://cloudflare-ipfs.com/ipfs/");
         }
 
         feels.push({
@@ -192,12 +192,12 @@ export async function getAllAvailableFeels(): Promise<Feel[]> {
     if (metadata) {
       let imageUrl = metadata.image || metadata.animation_url || "";
       if (imageUrl.startsWith("ipfs://")) {
-        imageUrl = imageUrl.replace("ipfs://", "https://ipfs.io/ipfs/");
+        imageUrl = imageUrl.replace("ipfs://", "https://cloudflare-ipfs.com/ipfs/");
       }
 
       let animationUrl = metadata.animation_url || "";
       if (animationUrl.startsWith("ipfs://")) {
-        animationUrl = animationUrl.replace("ipfs://", "https://ipfs.io/ipfs/");
+        animationUrl = animationUrl.replace("ipfs://", "https://cloudflare-ipfs.com/ipfs/");
       }
 
       feels.push({
