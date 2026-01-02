@@ -110,10 +110,15 @@ async function getTokenBalances(walletAddress: string): Promise<number[]> {
   const cacheKey = walletAddress.toLowerCase();
   const cached = balanceCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < BALANCE_CACHE_TTL) {
+    console.log(`[Feels] Using cached balances for ${walletAddress}:`, cached.balances);
     return cached.balances;
   }
 
   try {
+    console.log(`[Feels] Fetching balances for wallet: ${walletAddress}`);
+    console.log(`[Feels] Contract: ${FEELS_CONTRACT_ADDRESS}`);
+    console.log(`[Feels] Token IDs: ${KNOWN_FEELS_TOKEN_IDS.join(", ")}`);
+    
     // Prepare batch query
     const accounts = KNOWN_FEELS_TOKEN_IDS.map(() => walletAddress as `0x${string}`);
     const ids = KNOWN_FEELS_TOKEN_IDS.map((id) => BigInt(id));
@@ -126,13 +131,14 @@ async function getTokenBalances(walletAddress: string): Promise<number[]> {
     });
 
     const balanceNumbers = (balances as bigint[]).map((b) => Number(b));
+    console.log(`[Feels] Raw balances for ${walletAddress}:`, balanceNumbers);
     
     // Cache the result
     balanceCache.set(cacheKey, { balances: balanceNumbers, timestamp: Date.now() });
     
     return balanceNumbers;
   } catch (error) {
-    console.error("Failed to fetch token balances:", error);
+    console.error("[Feels] Failed to fetch token balances:", error);
     return KNOWN_FEELS_TOKEN_IDS.map(() => 0);
   }
 }
