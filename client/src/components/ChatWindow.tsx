@@ -304,9 +304,6 @@ export function ChatWindow({
   const specialtyThemes = ["classic", "matrix", "ocean"];
   const effectiveTheme = specialtyThemes.includes(chatTheme) ? chatTheme : (isDark ? "dark" : "default");
   const themeStyle = THEME_STYLES[effectiveTheme] || THEME_STYLES.default;
-  
-  // Debug: log theme values
-  console.log("[ChatWindow Theme Debug]", { systemTheme: theme, isDark, chatTheme, effectiveTheme, themeStyleBg: themeStyle.bg });
 
   const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
