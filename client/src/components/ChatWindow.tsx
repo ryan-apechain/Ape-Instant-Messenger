@@ -237,9 +237,6 @@ export function ChatWindow({
     refetchInterval: 3000,
   });
 
-  // Debug logging
-  console.log("[ChatWindow] conversation:", conversation?.id, "recipient:", recipient?.id, "messages count:", messages.length);
-
   // WebSocket for typing indicators
   const sessionToken = localStorage.getItem("ape_im_session_token");
   const { sendTyping, on } = useWebSocket(sessionToken);

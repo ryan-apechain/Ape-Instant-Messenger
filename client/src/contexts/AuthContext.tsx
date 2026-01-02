@@ -44,7 +44,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return response.json();
     },
     onSuccess: (data) => {
-      console.log("[Auth] Login success, setting user and session");
       setUser(data.user);
       if (data.sessionToken) {
         setSessionToken(data.sessionToken);
@@ -95,7 +94,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const shouldLogin = isConnected && address && !user && !sessionToken && !isLoginInProgress && !loginMutation.isPending;
     
     if (shouldLogin) {
-      console.log("[Auth] Starting login for address:", address);
       setIsLoginInProgress(true);
       loginMutation.mutate(address, {
         onSettled: () => {
@@ -104,7 +102,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     } else if (!isConnected && user) {
       // Wallet disconnected - clear session
-      console.log("[Auth] Wallet disconnected, clearing session");
       setUser(null);
       setSessionToken(null);
       localStorage.removeItem(SESSION_TOKEN_KEY);

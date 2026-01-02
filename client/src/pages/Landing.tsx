@@ -63,15 +63,11 @@ export default function Landing() {
 
   // Navigate to messenger when authenticated with complete profile
   useEffect(() => {
-    console.log("[Landing] Auth state:", { isAuthenticated, user: !!user, profileComplete: user?.isProfileComplete, loginPending, hasNavigated });
-    
     if (hasNavigated) return;
     
     if (isAuthenticated && user) {
       if (user.isProfileComplete) {
-        console.log("[Landing] Navigating to messenger");
         setHasNavigated(true);
-        // Use setTimeout to ensure React has finished rendering
         setTimeout(() => {
           navigate("/messenger");
         }, 0);
