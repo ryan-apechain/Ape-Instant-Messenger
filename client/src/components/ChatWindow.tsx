@@ -1288,7 +1288,7 @@ export function ChatWindow({
                         className={cn(
                           "absolute -bottom-3 flex items-center gap-0.5 rounded border",
                           isDark 
-                            ? "bg-[#2a2a2a] border-[#404040]" 
+                            ? "bg-[#3a3a3a] border-[#505050]" 
                             : "bg-white border-[#c0c0c0]",
                           isOwn ? "-left-2" : "-right-2",
                           "opacity-0 group-hover:opacity-100 transition-opacity"
@@ -1297,37 +1297,43 @@ export function ChatWindow({
                         <button
                           onClick={() => setReactionPickerMessageId(reactionPickerMessageId === msg.id ? null : msg.id)}
                           className={cn(
-                            "px-1 py-0.5 text-[10px]",
-                            isDark ? "hover:bg-[#3a3a3a]" : "hover:bg-gray-100"
+                            "px-1.5 py-1 text-[10px]",
+                            isDark 
+                              ? "text-gray-200 hover:bg-[#4a4a4a] hover:text-white" 
+                              : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
                           )}
                           data-testid={`button-add-reaction-${msg.id}`}
                           title="Add reaction"
                         >
-                          <Smile className="w-3 h-3" />
+                          <Smile className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setReplyingTo(msg)}
                           className={cn(
-                            "px-1 py-0.5 text-[10px]",
-                            isDark ? "hover:bg-[#3a3a3a]" : "hover:bg-gray-100"
+                            "px-1.5 py-1 text-[10px]",
+                            isDark 
+                              ? "text-gray-200 hover:bg-[#4a4a4a] hover:text-white" 
+                              : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
                           )}
                           data-testid={`button-reply-${msg.id}`}
                           title="Reply"
                         >
-                          <CornerUpRight className="w-3 h-3" />
+                          <CornerUpRight className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => pinMessageMutation.mutate(msg.id)}
                           className={cn(
-                            "px-1 py-0.5 text-[10px]",
-                            isDark ? "hover:bg-[#3a3a3a]" : "hover:bg-gray-100",
+                            "px-1.5 py-1 text-[10px]",
+                            isDark 
+                              ? "text-gray-200 hover:bg-[#4a4a4a] hover:text-white" 
+                              : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
                             isPinned && "text-aim-blue"
                           )}
                           data-testid={`button-pin-${msg.id}`}
                           title={isPinned ? "Already pinned" : "Pin message"}
                           disabled={isPinned}
                         >
-                          <Pin className="w-3 h-3" />
+                          <Pin className="w-3.5 h-3.5" />
                         </button>
                       </div>
                       {/* Reaction picker */}
