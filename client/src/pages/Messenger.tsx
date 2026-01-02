@@ -181,8 +181,8 @@ export default function Messenger() {
       <header className={cn(
         "flex items-center justify-between gap-2 px-3 py-2 border-b-2",
         isDark
-          ? "bg-[#1a1a1a] border-[#404040]"
-          : "bg-[#e0e0e0] border-[#808080]"
+          ? "bg-[#1a1a1a] border-[#404040] text-white"
+          : "bg-[#e0e0e0] border-[#808080] text-black"
       )}>
         <div className="flex items-center gap-2">
           <ApeIcon size="sm" />

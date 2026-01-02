@@ -1,4 +1,5 @@
 import { Switch, Route } from "wouter";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/contexts/ThemeContext";
@@ -23,16 +24,18 @@ function Router() {
 
 function App() {
   return (
-    <ThemeProvider>
-      <GlyphWalletProvider askForSignature={true} queryClient={queryClient}>
-        <AuthProvider>
-          <TooltipProvider>
-            <Router />
-            <Toaster />
-          </TooltipProvider>
-        </AuthProvider>
-      </GlyphWalletProvider>
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <GlyphWalletProvider askForSignature={true}>
+          <AuthProvider>
+            <TooltipProvider>
+              <Router />
+              <Toaster />
+            </TooltipProvider>
+          </AuthProvider>
+        </GlyphWalletProvider>
+      </ThemeProvider>
+    </QueryClientProvider>
   );
 }
 
