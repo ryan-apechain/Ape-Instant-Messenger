@@ -398,6 +398,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getMessages(conversationId: string, limit = 50): Promise<(Message & { sender: User; tips?: Tip[]; reactions?: (Reaction & { user: User })[]; readReceipts?: (MessageReadReceipt & { user: User })[] })[]> {
+    // Order by DESC to get the most recent messages, then reverse for chronological display
     const result = await db
       .select({
         message: messages,
@@ -414,8 +415,11 @@ export class DatabaseStorage implements IStorage {
           )
         )
       )
-      .orderBy(messages.createdAt)
+      .orderBy(desc(messages.createdAt))
       .limit(limit);
+    
+    // Reverse to get chronological order (oldest first) for display
+    result.reverse();
 
     // Get tips for these messages
     const messageIds = result.map((r) => r.message.id);
