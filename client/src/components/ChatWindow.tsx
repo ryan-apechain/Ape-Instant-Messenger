@@ -309,8 +309,15 @@ export function ChatWindow({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
     queryFn: getQueryFn({ on401: "returnNull" }),
     enabled: !!conversation?.id,
-    refetchInterval: 3000,
+    refetchInterval: 5000, // Increased to reduce race conditions with optimistic updates
+    staleTime: 2000, // Keep data fresh for 2 seconds to avoid overwriting optimistic updates
   });
+
+  // Clear reply state when switching conversations
+  useEffect(() => {
+    setReplyingTo(null);
+    setExpandedThreads(new Set());
+  }, [conversation?.id]);
 
   // Fetch pinned message for the conversation
   const { data: pinnedMessage } = useQuery<MessageWithSender | null>({
