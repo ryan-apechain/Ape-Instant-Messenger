@@ -397,8 +397,22 @@ export class DatabaseStorage implements IStorage {
     return msg;
   }
 
-  async getMessages(conversationId: string, limit = 50): Promise<(Message & { sender: User; tips?: Tip[]; reactions?: (Reaction & { user: User })[]; readReceipts?: (MessageReadReceipt & { user: User })[] })[]> {
-    // Order by DESC to get the most recent messages, then reverse for chronological display
+  async getMessages(conversationId: string, limit = 50, cursor?: string): Promise<{ messages: (Message & { sender: User; tips?: Tip[]; reactions?: (Reaction & { user: User })[]; readReceipts?: (MessageReadReceipt & { user: User })[] })[]; nextCursor: string | null }> {
+    // Build where conditions
+    const whereConditions = [
+      eq(messages.conversationId, conversationId),
+      or(
+        isNull(messages.parentMessageId),
+        eq(messages.parentMessageId, "")
+      )
+    ];
+    
+    // If cursor provided, get messages older than the cursor timestamp
+    if (cursor) {
+      whereConditions.push(lt(messages.createdAt, new Date(cursor)));
+    }
+    
+    // Order by DESC to get the most recent messages first, fetch limit + 1 to check for more
     const result = await db
       .select({
         message: messages,
@@ -406,17 +420,20 @@ export class DatabaseStorage implements IStorage {
       })
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
-      .where(
-        and(
-          eq(messages.conversationId, conversationId),
-          or(
-            isNull(messages.parentMessageId),
-            eq(messages.parentMessageId, "")
-          )
-        )
-      )
+      .where(and(...whereConditions))
       .orderBy(desc(messages.createdAt))
-      .limit(limit);
+      .limit(limit + 1);
+    
+    // Check if there are more messages
+    const hasMore = result.length > limit;
+    if (hasMore) {
+      result.pop(); // Remove the extra item
+    }
+    
+    // Determine next cursor (oldest message's createdAt in this batch)
+    const nextCursor = hasMore && result.length > 0 
+      ? result[result.length - 1].message.createdAt.toISOString() 
+      : null;
     
     // Reverse to get chronological order (oldest first) for display
     result.reverse();
@@ -463,7 +480,7 @@ export class DatabaseStorage implements IStorage {
         ? await db.select().from(voiceMessages).where(inArray(voiceMessages.messageId, voiceMessageIds))
         : [];
 
-    return result.map((r) => ({
+    const messagesWithDetails = result.map((r) => ({
       ...r.message,
       sender: r.sender,
       tips: allTips.filter((t) => t.messageId === r.message.id),
@@ -475,6 +492,8 @@ export class DatabaseStorage implements IStorage {
         .map((rr) => ({ ...rr.receipt, user: rr.user })),
       voiceMessage: allVoiceMessages.find((vm) => vm.messageId === r.message.id),
     }));
+    
+    return { messages: messagesWithDetails, nextCursor };
   }
 
   async createMessage(message: InsertMessage): Promise<Message> {

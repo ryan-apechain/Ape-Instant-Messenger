@@ -762,8 +762,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       const limit = parseInt(req.query.limit as string) || 50;
-      const messages = await storage.getMessages(req.params.id, limit);
-      return res.json(messages);
+      const cursor = req.query.cursor as string | undefined;
+      const result = await storage.getMessages(req.params.id, limit, cursor);
+      return res.json(result);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
