@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
 import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause, Link2, Check, Shield, Pin, MessageCircle, Reply, CornerUpRight } from "lucide-react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useInfiniteQuery } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { RetroTextarea } from "@/components/retro/RetroTextarea";
@@ -305,19 +305,73 @@ export function ChatWindow({
   const effectiveTheme = specialtyThemes.includes(chatTheme) ? chatTheme : (isDark ? "dark" : "default");
   const themeStyle = THEME_STYLES[effectiveTheme] || THEME_STYLES.default;
 
-  const { data: messages = [], isLoading } = useQuery<MessageWithSender[]>({
+  // Response type from paginated API
+  interface MessagesPage {
+    messages: MessageWithSender[];
+    nextCursor: string | null;
+  }
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const loadMoreTriggerRef = useRef<HTMLDivElement>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+
+  const {
+    data: messagesData,
+    isLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery<MessagesPage>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
-    queryFn: getQueryFn({ on401: "returnNull" }),
+    queryFn: async ({ pageParam }) => {
+      const sessionToken = localStorage.getItem("ape_im_session_token");
+      const url = pageParam 
+        ? `/api/conversations/${conversation?.id}/messages?cursor=${encodeURIComponent(pageParam as string)}`
+        : `/api/conversations/${conversation?.id}/messages`;
+      const res = await fetch(url, {
+        headers: { "x-session-token": sessionToken || "" },
+      });
+      if (!res.ok) throw new Error("Failed to fetch messages");
+      return res.json();
+    },
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    initialPageParam: undefined,
     enabled: !!conversation?.id,
-    refetchInterval: 5000, // Increased to reduce race conditions with optimistic updates
-    staleTime: 2000, // Keep data fresh for 2 seconds to avoid overwriting optimistic updates
+    refetchInterval: 5000,
+    staleTime: 2000,
   });
+
+  // Flatten all pages into a single messages array
+  // Pages are stored [newest, older, oldest...] so we reverse to get chronological order [oldest...newer, newest]
+  const messages: MessageWithSender[] = messagesData?.pages
+    ? [...messagesData.pages].reverse().flatMap((page) => page.messages)
+    : [];
 
   // Clear reply state when switching conversations
   useEffect(() => {
     setReplyingTo(null);
     setExpandedThreads(new Set());
   }, [conversation?.id]);
+
+  // Load more messages when scrolling to top
+  const handleScroll = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container || !hasNextPage || isFetchingNextPage) return;
+    
+    // If scrolled near the top (within 100px), load more
+    if (container.scrollTop < 100) {
+      setIsLoadingMore(true);
+      const oldScrollHeight = container.scrollHeight;
+      fetchNextPage().then(() => {
+        // Preserve scroll position after loading older messages
+        requestAnimationFrame(() => {
+          const newScrollHeight = container.scrollHeight;
+          container.scrollTop = newScrollHeight - oldScrollHeight;
+          setIsLoadingMore(false);
+        });
+      });
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Fetch pinned message for the conversation
   const { data: pinnedMessage } = useQuery<MessageWithSender | null>({
@@ -448,10 +502,10 @@ export function ChatWindow({
       // Cancel outgoing refetches to avoid overwriting optimistic update
       await queryClient.cancelQueries({ queryKey: ["/api/conversations", conversation.id, "messages"] });
       
-      // Get current messages from cache
-      const previousMessages = queryClient.getQueryData(
+      // Get current pages from infinite query cache
+      const previousData = queryClient.getQueryData(
         ["/api/conversations", conversation.id, "messages"]
-      ) as MessageWithSender[] | undefined;
+      ) as { pages: { messages: MessageWithSender[]; nextCursor: string | null }[]; pageParams: any[] } | undefined;
       
       // Create optimistic message
       const optimisticMessage: MessageWithSender = {
@@ -473,14 +527,30 @@ export function ChatWindow({
         readReceipts: [],
       };
       
-      // Add to cache immediately
-      queryClient.setQueryData(
-        ["/api/conversations", conversation.id, "messages"],
-        [...(previousMessages || []), optimisticMessage]
-      );
+      // Add to the first page (most recent) in infinite query cache
+      if (previousData && previousData.pages.length > 0) {
+        const newPages = [...previousData.pages];
+        newPages[0] = {
+          ...newPages[0],
+          messages: [...newPages[0].messages, optimisticMessage],
+        };
+        queryClient.setQueryData(
+          ["/api/conversations", conversation.id, "messages"],
+          { ...previousData, pages: newPages }
+        );
+      } else {
+        // Seed the cache if no data exists yet
+        queryClient.setQueryData(
+          ["/api/conversations", conversation.id, "messages"],
+          { 
+            pages: [{ messages: [optimisticMessage], nextCursor: null }], 
+            pageParams: [undefined] 
+          }
+        );
+      }
       
       // Return context for rollback
-      return { previousMessages, isThreadReply: false };
+      return { previousData, isThreadReply: false };
     },
     onError: (_err, _params, context) => {
       // Rollback on error
@@ -489,10 +559,10 @@ export function ChatWindow({
           ["/api/messages", context.parentMessageId, "replies"],
           context.previousReplies
         );
-      } else if (context?.previousMessages && conversation?.id) {
+      } else if (context?.previousData && conversation?.id) {
         queryClient.setQueryData(
           ["/api/conversations", conversation.id, "messages"],
-          context.previousMessages
+          context.previousData
         );
       }
     },
@@ -547,7 +617,7 @@ export function ChatWindow({
       queryClient.invalidateQueries({ queryKey: ["/api/conversations", conversation?.id, "messages"] });
       // Invalidate all poll queries to refresh vote counts using predicate
       queryClient.invalidateQueries({
-        predicate: (query) => {
+        predicate: (query: { queryKey: readonly unknown[] }) => {
           const key = query.queryKey[0];
           return typeof key === "string" && key.includes("/api/messages/") && key.includes("/poll");
         }
@@ -1214,9 +1284,27 @@ export function ChatWindow({
         )}
 
         <div 
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
           className="flex-1 overflow-y-auto p-3 space-y-2 retro-scrollbar"
           style={{ backgroundColor: themeStyle.bg }}
         >
+          {/* Load more indicator at top */}
+          {hasNextPage && (
+            <div className="flex justify-center py-2">
+              {isFetchingNextPage ? (
+                <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+              ) : (
+                <button 
+                  onClick={() => fetchNextPage()}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  data-testid="button-load-more-messages"
+                >
+                  Load older messages
+                </button>
+              )}
+            </div>
+          )}
           {isLoading ? (
             <div className="flex items-center justify-center h-full">
               <TypingIndicator />

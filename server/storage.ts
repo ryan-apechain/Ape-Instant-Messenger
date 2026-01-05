@@ -81,7 +81,7 @@ export interface IStorage {
 
   // Messages
   getMessage(id: string): Promise<Message | undefined>;
-  getMessages(conversationId: string, limit?: number): Promise<(Message & { sender: User; tips?: Tip[] })[]>;
+  getMessages(conversationId: string, limit?: number, cursor?: string): Promise<{ messages: (Message & { sender: User; tips?: Tip[]; reactions?: (Reaction & { user: User })[]; readReceipts?: (MessageReadReceipt & { user: User })[] })[]; nextCursor: string | null }>;
   createMessage(message: InsertMessage): Promise<Message>;
   markMessagesAsRead(conversationId: string, userId: string): Promise<number>;
   deleteExpiredEphemeralMessages(): Promise<number>;

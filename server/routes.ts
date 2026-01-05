@@ -861,7 +861,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       
       // Also add detailed read receipts for each message (for group chat "seen by")
       if (count > 0) {
-        const messages = await storage.getMessages(req.params.id, 50);
+        const { messages } = await storage.getMessages(req.params.id, 50);
         const unreadMessages = messages.filter((m) => m.senderId !== userId);
         for (const msg of unreadMessages) {
           await storage.addMessageReadReceipt(msg.id, userId);
