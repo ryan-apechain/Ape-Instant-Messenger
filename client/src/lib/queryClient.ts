@@ -105,4 +105,9 @@ export const queryClient = {
       return activeQueryClient.refetchQueries(options);
     }
   },
+  cancelQueries: (options?: any) => {
+    if (activeQueryClient) {
+      return activeQueryClient.cancelQueries(options);
+    }
+  },
 };

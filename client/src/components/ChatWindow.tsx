@@ -397,13 +397,63 @@ export function ChatWindow({
       });
       return { message: await res.json(), conversationId: conversation.id, isNew: false };
     },
+    // Optimistic update: add message to cache immediately so it appears without waiting for server
+    onMutate: async (params) => {
+      if (!conversation?.id || !user) return;
+      
+      // Cancel outgoing refetches to avoid overwriting optimistic update
+      await queryClient.cancelQueries({ queryKey: ["/api/conversations", conversation.id, "messages"] });
+      
+      // Get current messages from cache
+      const previousMessages = queryClient.getQueryData(
+        ["/api/conversations", conversation.id, "messages"]
+      ) as MessageWithSender[] | undefined;
+      
+      // Create optimistic message
+      const optimisticMessage: MessageWithSender = {
+        id: `optimistic-${Date.now()}`,
+        conversationId: conversation.id,
+        senderId: user.id,
+        content: params.content,
+        formatting: formatting,
+        messageType: "text",
+        isEphemeral: params.isEphemeral || false,
+        ephemeralExpiresAt: null,
+        readAt: null,
+        createdAt: new Date(),
+        parentMessageId: params.parentMessageId || null,
+        replyCount: 0,
+        sender: user as any,
+        tips: [],
+        reactions: [],
+        readReceipts: [],
+      };
+      
+      // Add to cache immediately
+      queryClient.setQueryData(
+        ["/api/conversations", conversation.id, "messages"],
+        [...(previousMessages || []), optimisticMessage]
+      );
+      
+      // Return context for rollback
+      return { previousMessages };
+    },
+    onError: (_err, _params, context) => {
+      // Rollback on error
+      if (context?.previousMessages && conversation?.id) {
+        queryClient.setQueryData(
+          ["/api/conversations", conversation.id, "messages"],
+          context.previousMessages
+        );
+      }
+    },
     onSuccess: (data) => {
       setMessage("");
-      setAttachedImage(null); // Clear attached image on successful send
-      setReplyingTo(null); // Clear reply state
+      setAttachedImage(null);
+      setReplyingTo(null);
       // Invalidate conversations to pick up new conversation
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
-      // Invalidate specific messages query
+      // Invalidate specific messages query to replace optimistic message with real one
       queryClient.invalidateQueries({ 
         queryKey: ["/api/conversations", data.conversationId, "messages"] 
       });
