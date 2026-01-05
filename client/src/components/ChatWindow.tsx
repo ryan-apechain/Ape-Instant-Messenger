@@ -401,6 +401,43 @@ export function ChatWindow({
     onMutate: async (params) => {
       if (!conversation?.id || !user) return;
       
+      // Thread replies are stored separately and excluded from main messages list by server
+      // Don't add them to main cache - they'll appear in the ThreadReplies component
+      if (params.parentMessageId) {
+        // Cancel thread replies refetches
+        await queryClient.cancelQueries({ queryKey: ["/api/messages", params.parentMessageId, "replies"] });
+        
+        const previousReplies = queryClient.getQueryData(
+          ["/api/messages", params.parentMessageId, "replies"]
+        ) as MessageWithSender[] | undefined;
+        
+        const optimisticReply: MessageWithSender = {
+          id: `optimistic-${Date.now()}`,
+          conversationId: conversation.id,
+          senderId: user.id,
+          content: params.content,
+          formatting: formatting,
+          messageType: "text",
+          isEphemeral: params.isEphemeral || false,
+          ephemeralExpiresAt: null,
+          readAt: null,
+          createdAt: new Date(),
+          parentMessageId: params.parentMessageId,
+          replyCount: 0,
+          sender: user as any,
+          tips: [],
+          reactions: [],
+          readReceipts: [],
+        };
+        
+        queryClient.setQueryData(
+          ["/api/messages", params.parentMessageId, "replies"],
+          [...(previousReplies || []), optimisticReply]
+        );
+        
+        return { previousReplies, parentMessageId: params.parentMessageId, isThreadReply: true };
+      }
+      
       // Cancel outgoing refetches to avoid overwriting optimistic update
       await queryClient.cancelQueries({ queryKey: ["/api/conversations", conversation.id, "messages"] });
       
@@ -421,7 +458,7 @@ export function ChatWindow({
         ephemeralExpiresAt: null,
         readAt: null,
         createdAt: new Date(),
-        parentMessageId: params.parentMessageId || null,
+        parentMessageId: null,
         replyCount: 0,
         sender: user as any,
         tips: [],
@@ -436,11 +473,16 @@ export function ChatWindow({
       );
       
       // Return context for rollback
-      return { previousMessages };
+      return { previousMessages, isThreadReply: false };
     },
     onError: (_err, _params, context) => {
       // Rollback on error
-      if (context?.previousMessages && conversation?.id) {
+      if (context?.isThreadReply && context.parentMessageId) {
+        queryClient.setQueryData(
+          ["/api/messages", context.parentMessageId, "replies"],
+          context.previousReplies
+        );
+      } else if (context?.previousMessages && conversation?.id) {
         queryClient.setQueryData(
           ["/api/conversations", conversation.id, "messages"],
           context.previousMessages
@@ -453,10 +495,22 @@ export function ChatWindow({
       setReplyingTo(null);
       // Invalidate conversations to pick up new conversation
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
-      // Invalidate specific messages query to replace optimistic message with real one
-      queryClient.invalidateQueries({ 
-        queryKey: ["/api/conversations", data.conversationId, "messages"] 
-      });
+      
+      // If it's a thread reply, invalidate thread replies cache and update parent's reply count
+      if (data.message?.parentMessageId) {
+        queryClient.invalidateQueries({ 
+          queryKey: ["/api/messages", data.message.parentMessageId, "replies"] 
+        });
+        // Also invalidate main messages to update reply count on parent
+        queryClient.invalidateQueries({ 
+          queryKey: ["/api/conversations", data.conversationId, "messages"] 
+        });
+      } else {
+        // Invalidate specific messages query to replace optimistic message with real one
+        queryClient.invalidateQueries({ 
+          queryKey: ["/api/conversations", data.conversationId, "messages"] 
+        });
+      }
     },
   });
 
