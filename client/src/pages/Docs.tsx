@@ -191,30 +191,53 @@ export default function Docs() {
 
                   <CodeBlock
                     language="bash"
-                    code={`npm install @ape-im/sdk-react wagmi viem @tanstack/react-query`}
+                    code={`npm install @ape-im/sdk-react`}
                   />
 
-                  <h2 className="text-lg font-bold mb-3 mt-6">Basic Setup</h2>
+                  <h2 className="text-lg font-bold mb-3 mt-6">One-Line Integration</h2>
                   <p className="text-sm text-muted-foreground mb-4">
-                    Wrap your application with the ApeIMProvider:
+                    Add the chat widget to your app with just a few lines:
                   </p>
 
                   <CodeBlock
                     language="tsx"
                     code={`import { ApeIMProvider, ChatWidget } from '@ape-im/sdk-react';
-import { apeChain } from 'viem/chains';
+import '@ape-im/sdk-react/styles.css';
 
 function App() {
   return (
     <ApeIMProvider 
-      chains={[apeChain]}
-      apiKey={process.env.APE_IM_API_KEY}
+      apiUrl="https://ape-im.replit.app"
+      theme="dark"
     >
       <YourApp />
       <ChatWidget position="bottom-right" />
     </ApeIMProvider>
   );
 }`}
+                  />
+
+                  <p className="text-sm text-muted-foreground mt-4">
+                    That's it! Your users can now click the floating chat bubble to connect their wallet and start chatting.
+                  </p>
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">Configuration Options</h2>
+                  <CodeBlock
+                    language="tsx"
+                    code={`<ApeIMProvider
+  apiUrl="https://your-ape-im-instance.com"  // Required: Your API endpoint
+  theme="dark"                               // 'light' | 'dark' | 'system'
+  onConnect={(user) => console.log(user)}   // Callback when user connects
+  onDisconnect={() => console.log('bye')}   // Callback when user disconnects
+>
+  <ChatWidget
+    position="bottom-right"    // 'bottom-right' | 'bottom-left'
+    offset={{ x: 20, y: 20 }} // Distance from corner
+    defaultOpen={false}        // Start with widget open
+    bubbleSize={60}           // Size of chat bubble in px
+    zIndex={9999}             // CSS z-index
+  />
+</ApeIMProvider>`}
                   />
 
                   <h2 className="text-lg font-bold mb-3 mt-6">Features</h2>
@@ -307,7 +330,15 @@ Response:
                     code={`import { useApeIM } from '@ape-im/sdk-react';
 
 function AuthButton() {
-  const { connect, disconnect, isConnected, user } = useApeIM();
+  const { 
+    connect,        // Connect wallet function
+    disconnect,     // Disconnect function
+    isConnected,    // Boolean connection state
+    isLoading,      // Loading state during auth
+    user,           // Current user object or null
+    openWidget,     // Programmatically open chat widget
+    closeWidget,    // Programmatically close chat widget
+  } = useApeIM();
 
   if (isConnected) {
     return (
@@ -318,7 +349,11 @@ function AuthButton() {
     );
   }
 
-  return <button onClick={connect}>Connect with Glyph</button>;
+  return (
+    <button onClick={connect} disabled={isLoading}>
+      {isLoading ? 'Connecting...' : 'Connect Wallet'}
+    </button>
+  );
 }`}
                   />
                 </div>
@@ -1306,7 +1341,7 @@ function TipButton({ recipientId, conversationId }) {
                     Complete reference for all SDK hooks and components.
                   </p>
 
-                  <h2 className="text-lg font-bold mb-3">Hooks</h2>
+                  <h2 className="text-lg font-bold mb-3">Core Hooks</h2>
                   <div className="space-y-4">
                     <div className={cn(
                       "p-3 border rounded-none",
@@ -1314,7 +1349,7 @@ function TipButton({ recipientId, conversationId }) {
                     )}>
                       <code className="text-xs font-mono font-bold">useApeIM()</code>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Main hook for authentication and user state. Returns: connect, disconnect, isConnected, user, sessionToken
+                        Main hook for authentication and widget control. Returns: user, isConnected, isLoading, connect, disconnect, openWidget, closeWidget, sessionToken
                       </p>
                     </div>
                     <div className={cn(
@@ -1323,16 +1358,16 @@ function TipButton({ recipientId, conversationId }) {
                     )}>
                       <code className="text-xs font-mono font-bold">useConversations()</code>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Hook for listing and creating conversations. Returns: conversations, createConversation, createGroupChat
+                        Hook for listing and creating conversations. Returns: conversations, isLoading, error, startConversation, createGroup, refetch
                       </p>
                     </div>
                     <div className={cn(
                       "p-3 border rounded-none",
                       isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
                     )}>
-                      <code className="text-xs font-mono font-bold">useMessages(conversationId)</code>
+                      <code className="text-xs font-mono font-bold">useChat(conversationId)</code>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Hook for sending and receiving messages. Returns: messages, sendMessage, markAsRead, isLoading
+                        Hook for real-time messaging. Returns: messages, sendMessage, sendReaction, isTyping, participants, markAsRead
                       </p>
                     </div>
                     <div className={cn(
@@ -1444,7 +1479,7 @@ function TipButton({ recipientId, conversationId }) {
                     )}>
                       <code className="text-xs font-mono font-bold">&lt;ApeIMProvider&gt;</code>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Context provider for the SDK. Props: chains, apiKey
+                        Context provider for the SDK. Props: apiUrl (required), theme, onConnect, onDisconnect
                       </p>
                     </div>
                     <div className={cn(
@@ -1453,7 +1488,7 @@ function TipButton({ recipientId, conversationId }) {
                     )}>
                       <code className="text-xs font-mono font-bold">&lt;ChatWidget&gt;</code>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Drop-in chat widget. Props: position, theme
+                        Floating chat bubble widget. Props: position, offset, defaultOpen, bubbleSize, zIndex
                       </p>
                     </div>
                     <div className={cn(
