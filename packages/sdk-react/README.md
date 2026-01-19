@@ -189,7 +189,7 @@ import type {
 
 ## API Documentation
 
-For complete API documentation, visit: https://ape-im.replit.app/docs
+For complete API documentation, visit: https://www.apeinstantmessenger.com/docs
 
 ## Publishing to npm
 
