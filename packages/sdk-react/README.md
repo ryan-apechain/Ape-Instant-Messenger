@@ -27,10 +27,8 @@ pnpm add ape-im-sdk-react
 ## Requirements
 
 - **React 18+**
-- **MetaMask** or any compatible injected Web3 wallet (window.ethereum)
+- **Web3 wallet** - Connect via Glyph or any injected wallet (MetaMask, Coinbase, etc.)
 - Ape IM API endpoint (defaults to `https://www.apeinstantmessenger.com`)
-
-> **Note:** The SDK currently requires MetaMask or a compatible injected wallet. WalletConnect support is planned for a future release.
 
 ## Quick Start
 

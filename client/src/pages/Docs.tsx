@@ -239,7 +239,7 @@ function App() {
 
                   <h2 className="text-lg font-bold mb-3 mt-6">SDK Features</h2>
                   <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
-                    <li>MetaMask wallet authentication</li>
+                    <li>Glyph wallet authentication</li>
                     <li>Real-time messaging with WebSocket support</li>
                     <li>1-on-1 and group chat conversations</li>
                     <li>Typing indicators</li>
@@ -268,7 +268,7 @@ function App() {
                   <h2 className="text-lg font-bold mb-3 mt-6">Requirements</h2>
                   <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
                     <li>React 18+</li>
-                    <li>MetaMask or compatible injected Web3 wallet</li>
+                    <li>Web3 wallet (Glyph, MetaMask, Coinbase, etc.)</li>
                     <li>Ape IM API endpoint (defaults to apeinstantmessenger.com)</li>
                   </ul>
                 </div>
