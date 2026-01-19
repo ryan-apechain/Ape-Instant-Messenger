@@ -9,7 +9,7 @@ export function useChat(conversationId: string | null): ChatContextValue {
   const [isTyping, setIsTyping] = useState<User[]>([]);
   const [participants, setParticipants] = useState<User[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
-  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const typingTimeoutsRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
 
   useEffect(() => {
     if (!conversationId || !sessionToken) return;
@@ -74,9 +74,15 @@ export function useChat(conversationId: string | null): ChatContextValue {
               return [...prev, typingUser];
             });
             
-            setTimeout(() => {
+            const existingTimeout = typingTimeoutsRef.current.get(typingUser.id);
+            if (existingTimeout) clearTimeout(existingTimeout);
+            
+            const timeout = setTimeout(() => {
               setIsTyping(prev => prev.filter(u => u.id !== typingUser.id));
+              typingTimeoutsRef.current.delete(typingUser.id);
             }, 3000);
+            
+            typingTimeoutsRef.current.set(typingUser.id, timeout);
           }
         }
       } catch (err) {
@@ -86,6 +92,8 @@ export function useChat(conversationId: string | null): ChatContextValue {
 
     return () => {
       ws.close();
+      typingTimeoutsRef.current.forEach(timeout => clearTimeout(timeout));
+      typingTimeoutsRef.current.clear();
     };
   }, [apiUrl, sessionToken, conversationId, user?.id]);
 

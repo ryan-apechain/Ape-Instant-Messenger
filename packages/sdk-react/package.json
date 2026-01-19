@@ -18,7 +18,8 @@
     "./styles.css": "./dist/styles.css"
   },
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --dts --external react --external react-dom",
+    "copy-styles": "node -e \"require('fs').copyFileSync('src/styles.css', 'dist/styles.css')\"",
+    "build": "tsup src/index.ts --format cjs,esm --dts --external react --external react-dom && npm run copy-styles",
     "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
     "prepublishOnly": "npm run build"
   },

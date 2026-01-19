@@ -240,25 +240,39 @@ function App() {
 </ApeIMProvider>`}
                   />
 
-                  <h2 className="text-lg font-bold mb-3 mt-6">Features</h2>
+                  <h2 className="text-lg font-bold mb-3 mt-6">SDK Features</h2>
                   <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
-                    <li>Glyph wallet authentication on ApeChain</li>
+                    <li>MetaMask wallet authentication</li>
                     <li>Real-time messaging with WebSocket support</li>
                     <li>1-on-1 and group chat conversations</li>
-                    <li>Token-gated chats (ERC20, ERC721, ERC1155)</li>
-                    <li>NFT profile picture verification</li>
-                    <li>Crypto tipping with APE tokens</li>
-                    <li>Rich text formatting (bold, italic, colors)</li>
-                    <li>Emoji reactions, GIF support, and Otherside Feels stickers</li>
-                    <li>Voice messages with waveform visualization</li>
-                    <li>Ephemeral/disappearing messages</li>
-                    <li>In-chat polls with voting</li>
-                    <li>Scheduled messages</li>
-                    <li>Custom chat themes and notification sounds</li>
-                    <li>Read receipts with privacy toggle</li>
-                    <li>Buddy list with friend categories</li>
-                    <li>Suggested buddies and user discovery</li>
                     <li>Typing indicators</li>
+                    <li>Emoji reactions</li>
+                    <li>Dark/light theme support</li>
+                    <li>Floating chat bubble widget</li>
+                  </ul>
+                  
+                  <h2 className="text-lg font-bold mb-3 mt-6">Platform Features (via REST API)</h2>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    These features are available via the REST API and built into the full Ape IM app:
+                  </p>
+                  <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
+                    <li>Token-gated chats (ERC20, ERC721, ERC1155)</li>
+                    <li>NFT profile pictures</li>
+                    <li>Crypto tipping with APE tokens</li>
+                    <li>Voice messages</li>
+                    <li>Ephemeral/disappearing messages</li>
+                    <li>In-chat polls</li>
+                    <li>Scheduled messages</li>
+                    <li>Custom chat themes</li>
+                    <li>Buddy list with categories</li>
+                    <li>GIFs and Otherside Feels stickers</li>
+                  </ul>
+                  
+                  <h2 className="text-lg font-bold mb-3 mt-6">Requirements</h2>
+                  <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
+                    <li>React 18+</li>
+                    <li>MetaMask or compatible injected Web3 wallet</li>
+                    <li>Ape IM API endpoint (self-hosted or ape-im.replit.app)</li>
                   </ul>
                 </div>
               </RetroWindow>
@@ -1370,106 +1384,20 @@ function TipButton({ recipientId, conversationId }) {
                         Hook for real-time messaging. Returns: messages, sendMessage, sendReaction, isTyping, participants, markAsRead
                       </p>
                     </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useFriends()</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for buddy list management. Returns: friends, pendingRequests, addFriend, acceptFriend, removeFriend
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useTipping()</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for sending APE crypto tips. Returns: sendTip, isPending
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useWebSocket()</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for real-time WebSocket events. Returns: isConnected, sendTyping, onMessage
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useUserSearch(query)</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for searching users. Returns: users, isLoading
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useNFTs(walletAddress)</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for fetching NFTs for profile pictures. Returns: nfts, isLoading
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">usePolls(conversationId)</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for creating polls and voting. Returns: createPoll, vote, removeVote
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useVoiceMessages()</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for recording and sending voice messages. Returns: startRecording, stopRecording, isRecording, sendVoice
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useScheduledMessages()</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for scheduling future messages. Returns: scheduled, scheduleMessage, cancelScheduled
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">usePreferences()</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for user preferences and themes. Returns: preferences, updatePreferences
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useTokenGatedChat()</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for creating and joining token-gated chats. Returns: createTokenGatedChat, joinWithCode, verifyOwnership
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">useEphemeralMessages()</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Hook for sending disappearing messages. Returns: sendEphemeral, setExpiry, remainingTime
-                      </p>
-                    </div>
                   </div>
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">REST API (Advanced)</h2>
+                  <p className="text-xs text-muted-foreground mb-4">
+                    For advanced use cases, you can also use the REST API directly. See the other documentation sections for:
+                  </p>
+                  <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+                    <li>Friends API - Buddy list management</li>
+                    <li>Polls API - In-chat voting</li>
+                    <li>Voice Messages - Audio recording</li>
+                    <li>Scheduled Messages - Send later</li>
+                    <li>Token-Gated Chats - Exclusive groups</li>
+                    <li>Crypto Tipping - APE token tips</li>
+                  </ul>
 
                   <h2 className="text-lg font-bold mb-3 mt-6">Components</h2>
                   <div className="space-y-4">
@@ -1491,70 +1419,23 @@ function TipButton({ recipientId, conversationId }) {
                         Floating chat bubble widget. Props: position, offset, defaultOpen, bubbleSize, zIndex
                       </p>
                     </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">&lt;BuddyList&gt;</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Friend list with categories. Props: onSelectUser, showCategories
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">&lt;ChatWindow&gt;</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Chat interface with formatting toolbar. Props: conversationId, showTipping
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">&lt;TipButton&gt;</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Crypto tipping button. Props: recipientId, conversationId
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">&lt;VoiceRecorder&gt;</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Voice message recording UI. Props: conversationId, onSend, maxDuration
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">&lt;PollCreator&gt;</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Poll creation interface. Props: conversationId, onCreated
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">&lt;TokenGateModal&gt;</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Token-gated chat creation. Props: onCreated, supportedTokens
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 border rounded-none",
-                      isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#c0c0c0] bg-[#f5f5f5]"
-                    )}>
-                      <code className="text-xs font-mono font-bold">&lt;FeelsSticker&gt;</code>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Otherside Feels sticker picker. Props: onSelect, tokenIds
-                      </p>
-                    </div>
                   </div>
+
+                  <h2 className="text-lg font-bold mb-3 mt-6">TypeScript Types</h2>
+                  <CodeBlock
+                    language="tsx"
+                    code={`import type { 
+  User,                    // User profile object
+  Message,                 // Chat message with sender
+  MessageFormatting,       // Bold, italic, color options
+  Conversation,            // Chat room with participants
+  ConversationParticipant, // User in a conversation
+  Reaction,                // Emoji reaction
+  Tip,                     // Crypto tip record
+  ApeIMProviderProps,      // Provider configuration
+  ChatWidgetProps,         // Widget configuration
+} from '@ape-im/sdk-react';`}
+                  />
                 </div>
               </RetroWindow>
             )}

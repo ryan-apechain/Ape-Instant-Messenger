@@ -55,8 +55,15 @@ export function ApeIMProvider({
   };
 
   const connect = useCallback(async () => {
-    if (typeof window === 'undefined' || !window.ethereum) {
-      throw new Error('No wallet detected. Please install MetaMask or another Web3 wallet.');
+    if (typeof window === 'undefined') {
+      console.warn('Ape IM SDK: Cannot connect in SSR environment');
+      return;
+    }
+    
+    if (!window.ethereum) {
+      console.warn('Ape IM SDK: No wallet detected');
+      alert('Please install MetaMask or another Web3 wallet to use chat.');
+      return;
     }
 
     setIsLoading(true);
@@ -64,6 +71,11 @@ export function ApeIMProvider({
       const accounts = await window.ethereum.request({ 
         method: 'eth_requestAccounts' 
       });
+      
+      if (!accounts || accounts.length === 0) {
+        throw new Error('No accounts returned from wallet');
+      }
+      
       const walletAddress = accounts[0];
 
       const res = await fetch(`${normalizedApiUrl}/api/auth/login`, {
@@ -73,7 +85,8 @@ export function ApeIMProvider({
       });
 
       if (!res.ok) {
-        throw new Error('Login failed');
+        const errorText = await res.text();
+        throw new Error(`Login failed: ${errorText}`);
       }
 
       const data = await res.json();
@@ -82,7 +95,8 @@ export function ApeIMProvider({
       localStorage.setItem('ape_im_sdk_session', data.sessionToken);
       onConnect?.(data.user);
     } catch (err) {
-      console.error('Connection failed:', err);
+      console.error('Ape IM SDK: Connection failed:', err);
+      setIsLoading(false);
       throw err;
     } finally {
       setIsLoading(false);

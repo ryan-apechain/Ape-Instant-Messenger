@@ -24,6 +24,14 @@ yarn add @ape-im/sdk-react
 pnpm add @ape-im/sdk-react
 ```
 
+## Requirements
+
+- **React 18+**
+- **MetaMask** or any compatible injected Web3 wallet (window.ethereum)
+- An Ape IM API endpoint (use `https://ape-im.replit.app` or self-host)
+
+> **Note:** The SDK currently requires MetaMask or a compatible injected wallet. WalletConnect support is planned for a future release.
+
 ## Quick Start
 
 Add the chat widget to your app with just a few lines:
@@ -185,6 +193,55 @@ import type {
 ## API Documentation
 
 For complete API documentation, visit: https://ape-im.replit.app/docs
+
+## Publishing to npm
+
+To publish the SDK to npm:
+
+```bash
+# Navigate to the SDK package
+cd packages/sdk-react
+
+# Install dependencies
+npm install
+
+# Build the package
+npm run build
+
+# Login to npm (if not already)
+npm login
+
+# Publish to npm
+npm publish --access public
+```
+
+### Versioning
+
+Before publishing a new version, update the version in `package.json`:
+
+```bash
+# Patch release (1.0.0 -> 1.0.1)
+npm version patch
+
+# Minor release (1.0.0 -> 1.1.0)
+npm version minor
+
+# Major release (1.0.0 -> 2.0.0)
+npm version major
+```
+
+## Development
+
+```bash
+# Install dependencies
+npm install
+
+# Build with watch mode for development
+npm run dev
+
+# Build for production
+npm run build
+```
 
 ## License
 
