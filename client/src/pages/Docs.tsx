@@ -191,7 +191,7 @@ export default function Docs() {
 
                   <CodeBlock
                     language="bash"
-                    code={`npm install @ape-im/sdk-react`}
+                    code={`npm install ape-im-sdk-react`}
                   />
 
                   <h2 className="text-lg font-bold mb-3 mt-6">One-Line Integration</h2>
@@ -201,8 +201,8 @@ export default function Docs() {
 
                   <CodeBlock
                     language="tsx"
-                    code={`import { ApeIMProvider, ChatWidget } from '@ape-im/sdk-react';
-import '@ape-im/sdk-react/styles.css';
+                    code={`import { ApeIMProvider, ChatWidget } from 'ape-im-sdk-react';
+import 'ape-im-sdk-react/styles.css';
 
 function App() {
   return (
@@ -338,7 +338,7 @@ Response:
 
                   <CodeBlock
                     language="tsx"
-                    code={`import { useApeIM } from '@ape-im/sdk-react';
+                    code={`import { useApeIM } from 'ape-im-sdk-react';
 
 function AuthButton() {
   const { 
@@ -1248,7 +1248,7 @@ Response:
 
                   <CodeBlock
                     language="tsx"
-                    code={`import { useTipping } from '@ape-im/sdk-react';
+                    code={`import { useTipping } from 'ape-im-sdk-react';
 
 function TipButton({ recipientId, conversationId }) {
   const { sendTip, isPending } = useTipping();
@@ -1431,7 +1431,7 @@ function TipButton({ recipientId, conversationId }) {
   Tip,                     // Crypto tip record
   ApeIMProviderProps,      // Provider configuration
   ChatWidgetProps,         // Widget configuration
-} from '@ape-im/sdk-react';`}
+} from 'ape-im-sdk-react';`}
                   />
                 </div>
               </RetroWindow>

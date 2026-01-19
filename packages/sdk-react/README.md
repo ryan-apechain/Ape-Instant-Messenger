@@ -1,4 +1,4 @@
-# @ape-im/sdk-react
+# ape-im-sdk-react
 
 React SDK for **Ape Instant Messenger** - Add nostalgic AOL-style chat functionality to your ApeChain dApp with a single line of code.
 
@@ -17,11 +17,11 @@ React SDK for **Ape Instant Messenger** - Add nostalgic AOL-style chat functiona
 ## Installation
 
 ```bash
-npm install @ape-im/sdk-react
+npm install ape-im-sdk-react
 # or
-yarn add @ape-im/sdk-react
+yarn add ape-im-sdk-react
 # or
-pnpm add @ape-im/sdk-react
+pnpm add ape-im-sdk-react
 ```
 
 ## Requirements
@@ -37,8 +37,8 @@ pnpm add @ape-im/sdk-react
 Add the chat widget to your app with just a few lines:
 
 ```tsx
-import { ApeIMProvider, ChatWidget } from '@ape-im/sdk-react';
-import '@ape-im/sdk-react/styles.css';
+import { ApeIMProvider, ChatWidget } from 'ape-im-sdk-react';
+import 'ape-im-sdk-react/styles.css';
 
 function App() {
   return (
@@ -80,7 +80,7 @@ That's it! Your users can now click the floating chat bubble to open the messeng
 Access authentication state and methods:
 
 ```tsx
-import { useApeIM } from '@ape-im/sdk-react';
+import { useApeIM } from 'ape-im-sdk-react';
 
 function MyComponent() {
   const { 
@@ -106,7 +106,7 @@ function MyComponent() {
 Access user's conversations:
 
 ```tsx
-import { useConversations } from '@ape-im/sdk-react';
+import { useConversations } from 'ape-im-sdk-react';
 
 function ConversationList() {
   const { 
@@ -131,7 +131,7 @@ function ConversationList() {
 Access chat functionality for a specific conversation:
 
 ```tsx
-import { useChat } from '@ape-im/sdk-react';
+import { useChat } from 'ape-im-sdk-react';
 
 function ChatRoom({ conversationId }) {
   const {
@@ -156,7 +156,7 @@ function ChatRoom({ conversationId }) {
 The SDK includes default retro AIM styling. Import the CSS:
 
 ```tsx
-import '@ape-im/sdk-react/styles.css';
+import 'ape-im-sdk-react/styles.css';
 ```
 
 ### Custom Theming
@@ -184,7 +184,7 @@ import type {
   Conversation,
   ChatWidgetProps,
   ApeIMProviderProps,
-} from '@ape-im/sdk-react';
+} from 'ape-im-sdk-react';
 ```
 
 ## API Documentation
