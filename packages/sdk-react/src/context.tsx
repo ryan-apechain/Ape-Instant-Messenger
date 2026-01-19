@@ -5,7 +5,7 @@ const ApeIMContext = createContext<ApeIMContextValue | null>(null);
 
 interface ApeIMProviderProps {
   children: ReactNode;
-  apiUrl: string;
+  apiUrl?: string;
   theme?: 'light' | 'dark' | 'system';
   onConnect?: (user: User) => void;
   onDisconnect?: () => void;
@@ -13,7 +13,7 @@ interface ApeIMProviderProps {
 
 export function ApeIMProvider({ 
   children, 
-  apiUrl, 
+  apiUrl = 'https://www.apeinstantmessenger.com', 
   theme = 'system',
   onConnect,
   onDisconnect,

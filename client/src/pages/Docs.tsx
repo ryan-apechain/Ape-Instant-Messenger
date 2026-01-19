@@ -206,10 +206,7 @@ import '@ape-im/sdk-react/styles.css';
 
 function App() {
   return (
-    <ApeIMProvider 
-      apiUrl="https://ape-im.replit.app"
-      theme="dark"
-    >
+    <ApeIMProvider>
       <YourApp />
       <ChatWidget position="bottom-right" />
     </ApeIMProvider>
@@ -225,7 +222,7 @@ function App() {
                   <CodeBlock
                     language="tsx"
                     code={`<ApeIMProvider
-  apiUrl="https://your-ape-im-instance.com"  // Required: Your API endpoint
+  // apiUrl defaults to https://www.apeinstantmessenger.com
   theme="dark"                               // 'light' | 'dark' | 'system'
   onConnect={(user) => console.log(user)}   // Callback when user connects
   onDisconnect={() => console.log('bye')}   // Callback when user disconnects
@@ -272,7 +269,7 @@ function App() {
                   <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
                     <li>React 18+</li>
                     <li>MetaMask or compatible injected Web3 wallet</li>
-                    <li>Ape IM API endpoint (self-hosted or ape-im.replit.app)</li>
+                    <li>Ape IM API endpoint (defaults to apeinstantmessenger.com)</li>
                   </ul>
                 </div>
               </RetroWindow>
@@ -1407,7 +1404,7 @@ function TipButton({ recipientId, conversationId }) {
                     )}>
                       <code className="text-xs font-mono font-bold">&lt;ApeIMProvider&gt;</code>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Context provider for the SDK. Props: apiUrl (required), theme, onConnect, onDisconnect
+                        Context provider for the SDK. Props: apiUrl (optional, defaults to production), theme, onConnect, onDisconnect
                       </p>
                     </div>
                     <div className={cn(

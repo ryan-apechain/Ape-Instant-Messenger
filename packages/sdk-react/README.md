@@ -28,7 +28,7 @@ pnpm add @ape-im/sdk-react
 
 - **React 18+**
 - **MetaMask** or any compatible injected Web3 wallet (window.ethereum)
-- An Ape IM API endpoint (use `https://ape-im.replit.app` or self-host)
+- Ape IM API endpoint (defaults to `https://www.apeinstantmessenger.com`)
 
 > **Note:** The SDK currently requires MetaMask or a compatible injected wallet. WalletConnect support is planned for a future release.
 
@@ -42,10 +42,7 @@ import '@ape-im/sdk-react/styles.css';
 
 function App() {
   return (
-    <ApeIMProvider 
-      apiUrl="https://your-ape-im-instance.com"
-      theme="dark"
-    >
+    <ApeIMProvider>
       <YourApp />
       <ChatWidget position="bottom-right" />
     </ApeIMProvider>
@@ -61,7 +58,7 @@ That's it! Your users can now click the floating chat bubble to open the messeng
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `apiUrl` | `string` | Required | Your Ape IM API endpoint |
+| `apiUrl` | `string` | `https://www.apeinstantmessenger.com` | API endpoint |
 | `theme` | `'light' \| 'dark' \| 'system'` | `'system'` | Color theme |
 | `onConnect` | `(user: User) => void` | - | Callback when user connects |
 | `onDisconnect` | `() => void` | - | Callback when user disconnects |
