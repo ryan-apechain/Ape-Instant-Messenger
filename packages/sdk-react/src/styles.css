@@ -1,0 +1,145 @@
+:root {
+  --ape-im-primary: #1D3FE7;
+  --ape-im-primary-dark: #142B99;
+  --ape-im-primary-light: #E8EDFF;
+  --ape-im-accent: #0054FA;
+  --ape-im-bubble-user: #1D3FE7;
+  --ape-im-bubble-other: #e5e5e5;
+  --ape-im-text: #000000;
+  --ape-im-text-muted: #666666;
+  --ape-im-bg: #c0c0c0;
+  --ape-im-bg-elevated: #e0e0e0;
+  --ape-im-border: #808080;
+}
+
+.ape-im-dark {
+  --ape-im-text: #ffffff;
+  --ape-im-text-muted: #888888;
+  --ape-im-bg: #1a1a1a;
+  --ape-im-bg-elevated: #2a2a2a;
+  --ape-im-border: #404040;
+  --ape-im-bubble-other: #404040;
+}
+
+.ape-im-widget {
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ape-im-text);
+}
+
+.ape-im-widget * {
+  box-sizing: border-box;
+}
+
+.ape-im-widget button {
+  font-family: inherit;
+}
+
+.ape-im-scrollbar::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+
+.ape-im-scrollbar::-webkit-scrollbar-track {
+  background: var(--ape-im-border);
+  border: 1px solid var(--ape-im-bg);
+}
+
+.ape-im-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--ape-im-bg);
+  border: 2px outset var(--ape-im-bg-elevated);
+}
+
+.ape-im-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--ape-im-bg-elevated);
+}
+
+.ape-im-scrollbar::-webkit-scrollbar-corner {
+  background: var(--ape-im-border);
+}
+
+.ape-im-retro-button {
+  background: linear-gradient(135deg, var(--ape-im-primary) 0%, var(--ape-im-primary-dark) 100%);
+  color: white;
+  border: 2px outset #5577ff;
+  padding: 8px 16px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.1s;
+}
+
+.ape-im-retro-button:hover {
+  filter: brightness(1.1);
+}
+
+.ape-im-retro-button:active {
+  border-style: inset;
+  transform: translateY(1px);
+}
+
+.ape-im-retro-input {
+  padding: 8px 12px;
+  border: 2px inset var(--ape-im-border);
+  background: var(--ape-im-bg-elevated);
+  color: var(--ape-im-text);
+  font-size: 13px;
+  outline: none;
+}
+
+.ape-im-retro-input:focus {
+  border-color: var(--ape-im-primary);
+}
+
+.ape-im-message-bubble {
+  max-width: 80%;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.ape-im-message-bubble--user {
+  background: var(--ape-im-bubble-user);
+  color: white;
+}
+
+.ape-im-message-bubble--other {
+  background: var(--ape-im-bubble-other);
+  color: var(--ape-im-text);
+}
+
+.ape-im-title-bar {
+  background: linear-gradient(90deg, var(--ape-im-primary) 0%, var(--ape-im-primary-dark) 100%);
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: white;
+  font-weight: bold;
+  font-size: 12px;
+}
+
+.ape-im-window {
+  background: var(--ape-im-bg);
+  border: 2px solid var(--ape-im-border);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), inset 1px 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+@keyframes ape-im-typing {
+  0%, 60%, 100% { opacity: 0.3; }
+  30% { opacity: 1; }
+}
+
+.ape-im-typing-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ape-im-text-muted);
+  margin: 0 2px;
+  animation: ape-im-typing 1.4s infinite;
+}
+
+.ape-im-typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.ape-im-typing-dot:nth-child(3) { animation-delay: 0.4s; }

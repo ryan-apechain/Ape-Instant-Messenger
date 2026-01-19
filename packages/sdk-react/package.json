@@ -1,0 +1,57 @@
+{
+  "name": "@ape-im/sdk-react",
+  "version": "1.0.0",
+  "description": "React SDK for Ape Instant Messenger - Add nostalgic AOL-style chat to your ApeChain dApp",
+  "main": "dist/index.cjs.js",
+  "module": "dist/index.esm.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "import": "./dist/index.esm.js",
+      "require": "./dist/index.cjs.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts --external react --external react-dom",
+    "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "tsup": "^8.0.0",
+    "typescript": "^5.0.0"
+  },
+  "keywords": [
+    "apechain",
+    "chat",
+    "messaging",
+    "web3",
+    "react",
+    "aim",
+    "instant-messenger",
+    "nft",
+    "crypto",
+    "wallet"
+  ],
+  "author": "Ape IM Team",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ape-im/sdk-react"
+  },
+  "homepage": "https://ape-im.replit.app/docs",
+  "bugs": {
+    "url": "https://github.com/ape-im/sdk-react/issues"
+  }
+}
