@@ -780,9 +780,15 @@ Response:
     "name": null,
     "createdBy": "user-uuid",
     "participants": [
-      { "userId": "uuid1", "username": "You" },
-      { "userId": "uuid2", "username": "Friend" }
-    ]
+      { "userId": "uuid1", "user": { "id": "uuid1", "username": "You", "profilePicture": "..." } },
+      { "userId": "uuid2", "user": { "id": "uuid2", "username": "Friend", "profilePicture": "..." } }
+    ],
+    "displayPicture": "https://example.com/friend-avatar.png",
+    "displayName": "Friend",
+    "otherParticipants": [
+      { "id": "uuid2", "username": "Friend", "profilePicture": "https://...", "status": "online" }
+    ],
+    "unreadCount": 3
   }
 ]`}
                   />
