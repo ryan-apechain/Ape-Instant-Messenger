@@ -668,20 +668,35 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // Conversation routes
   app.get("/api/conversations", authMiddleware, async (req, res) => {
     try {
-      const conversations = await storage.getConversations(req.authSession!.userId);
+      const currentUserId = req.authSession!.userId;
+      const conversations = await storage.getConversations(currentUserId);
       // Get details for each conversation
       const withDetails = await Promise.all(
         conversations.map((c) => storage.getConversationWithDetails(c.id))
       );
       // Get unread counts
-      const unreadCounts = await storage.getUnreadCounts(req.authSession!.userId);
+      const unreadCounts = await storage.getUnreadCounts(currentUserId);
       const unreadMap = new Map(unreadCounts.map((u) => [u.conversationId, u.unreadCount]));
       
-      // Attach unread count to each conversation
-      const withUnread = withDetails.map((conv) => ({
-        ...conv,
-        unreadCount: unreadMap.get(conv.id) || 0,
-      }));
+      // Attach unread count and convenient display fields for the other participant(s)
+      const withUnread = withDetails.map((conv) => {
+        // Find the other participant(s) - everyone except current user
+        const otherParticipants = conv.participants
+          ?.filter((p: any) => p.userId !== currentUserId)
+          .map((p: any) => p.user) || [];
+        
+        // For 1-on-1 chats, provide direct access to the other user's info
+        const otherUser = otherParticipants.length === 1 ? otherParticipants[0] : null;
+        
+        return {
+          ...conv,
+          unreadCount: unreadMap.get(conv.id) || 0,
+          // Convenient fields for displaying conversation icon/name
+          otherParticipants,
+          displayPicture: otherUser?.profilePicture || null,
+          displayName: conv.name || otherUser?.username || 'Group Chat',
+        };
+      });
       return res.json(withUnread);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
