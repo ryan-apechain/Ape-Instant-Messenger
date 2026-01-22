@@ -89,6 +89,11 @@ export const KNOWN_COLLECTIONS: KnownCollection[] = [
   { name: "Apelets", contractAddress: "0x776e46c866127af3b60cae6451954595414187a7" },
   { name: "LeGods", contractAddress: "0xad9951b55c675664d9619b46483e9f65a57ab5e6" },
   { name: "Forever Undead", contractAddress: "0x0178a9d0b0cba1b2ede3afdb6dd021db24ff4240" },
+  // Otherside Feels collections (sticker packs)
+  { name: "Otherside Feels 1", contractAddress: "0xfba8ea7b6bace05339124a08fcb0c7d448dcddc4", brand: "Yuga" },
+  { name: "Otherside Feels 2", contractAddress: "0x91c737152df59db576fca16a41acadb71b0b758f", brand: "Yuga" },
+  { name: "Otherside Feels 3", contractAddress: "0xc9bbac35307dcd6dd24bbae37862431fe0e8255b", brand: "Yuga" },
+  { name: "Otherside Feels 4", contractAddress: "0x4f20552674bc7240b81bC718e1425019066BfA63", brand: "Yuga" },
 ];
 
 // Get collection name by contract address (case-insensitive)
