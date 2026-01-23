@@ -60,15 +60,28 @@ export function ApeIMProvider({
       return;
     }
     
-    if (!window.ethereum) {
+    // Check specifically for Glyph wallet provider
+    const ethereum = window.ethereum as any;
+    const isGlyph = ethereum?.isGlyph || 
+                    ethereum?.providerMap?.get?.('glyph') ||
+                    (ethereum?.providers?.some?.((p: any) => p.isGlyph));
+    
+    if (!ethereum) {
       console.warn('Ape IM SDK: No wallet detected');
-      alert('Please install MetaMask or another Web3 wallet to use chat.');
+      window.open('https://useglyph.io', '_blank');
+      return;
+    }
+    
+    if (!isGlyph) {
+      console.warn('Ape IM SDK: Glyph wallet required');
+      alert('Ape IM requires Glyph wallet. Please install Glyph to use chat.');
+      window.open('https://useglyph.io', '_blank');
       return;
     }
 
     setIsLoading(true);
     try {
-      const accounts = await window.ethereum.request({ 
+      const accounts = await ethereum.request({ 
         method: 'eth_requestAccounts' 
       });
       

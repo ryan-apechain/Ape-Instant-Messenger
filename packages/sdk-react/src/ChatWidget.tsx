@@ -4,14 +4,22 @@ import { useConversations } from './hooks/useConversations';
 import { useChat } from './hooks/useChat';
 import type { ChatWidgetProps, Conversation, Message } from './types';
 
-const ApeIcon = () => (
-  <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
-    <circle cx="20" cy="20" r="18" fill="#1D3FE7"/>
-    <path d="M12 22c0-4.4 3.6-8 8-8s8 3.6 8 8" stroke="white" strokeWidth="2" strokeLinecap="round"/>
-    <circle cx="15" cy="18" r="2" fill="white"/>
-    <circle cx="25" cy="18" r="2" fill="white"/>
-    <path d="M17 26c1.5 1.5 4.5 1.5 6 0" stroke="white" strokeWidth="2" strokeLinecap="round"/>
-  </svg>
+// Ape IM logo - hosted on production for consistency across integrations
+const APE_LOGO_URL = 'https://www.apeinstantmessenger.com/favicon.png';
+
+const ApeIcon = ({ size = 32 }: { size?: number }) => (
+  <img 
+    src={APE_LOGO_URL} 
+    alt="Ape IM" 
+    width={size} 
+    height={size}
+    style={{ 
+      width: size, 
+      height: size, 
+      objectFit: 'contain',
+      borderRadius: '4px'
+    }} 
+  />
 );
 
 // SSR safety check - don't render on server
@@ -137,8 +145,8 @@ export function ChatWidget({
     <div style={containerStyle}>
       <div style={windowStyle}>
         <div style={titleBarStyle}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ApeIcon />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <ApeIcon size={18} />
             <span>Ape Instant Messenger</span>
           </div>
           <button
@@ -174,7 +182,7 @@ export function ChatWidget({
               gap: 16,
               background: isDark ? '#2a2a2a' : '#e0e0e0',
             }}>
-              <ApeIcon />
+              <ApeIcon size={48} />
               <p style={{ 
                 textAlign: 'center', 
                 fontSize: 13, 

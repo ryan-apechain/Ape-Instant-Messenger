@@ -268,7 +268,7 @@ function App() {
                   <h2 className="text-lg font-bold mb-3 mt-6">Requirements</h2>
                   <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
                     <li>React 18+</li>
-                    <li>Web3 wallet (Glyph, MetaMask, Coinbase, etc.)</li>
+                    <li>Glyph Wallet (required) - <a href="https://useglyph.io" target="_blank" className="text-primary underline">useglyph.io</a></li>
                     <li>Ape IM API endpoint (defaults to apeinstantmessenger.com)</li>
                   </ul>
                 </div>
