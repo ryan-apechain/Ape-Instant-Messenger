@@ -50,6 +50,27 @@ function App() {
 
 That's it! Your users can now click the floating chat bubble to open the messenger.
 
+## Next.js / SSR Support
+
+The ChatWidget component is fully SSR-compatible and will only render on the client. For Next.js apps, you can use it directly:
+
+```tsx
+// pages/_app.tsx or app/layout.tsx
+import { ApeIMProvider, ChatWidget } from 'ape-im-sdk-react';
+import 'ape-im-sdk-react/styles.css';
+
+function MyApp({ Component, pageProps }) {
+  return (
+    <ApeIMProvider>
+      <Component {...pageProps} />
+      <ChatWidget position="bottom-right" />
+    </ApeIMProvider>
+  );
+}
+```
+
+The widget automatically handles server-side rendering by returning `null` during SSR and hydrating properly on the client.
+
 ## Configuration
 
 ### ApeIMProvider Props

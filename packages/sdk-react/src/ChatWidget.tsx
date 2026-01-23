@@ -14,6 +14,9 @@ const ApeIcon = () => (
   </svg>
 );
 
+// SSR safety check - don't render on server
+const isBrowser = typeof window !== 'undefined';
+
 export function ChatWidget({ 
   position = 'bottom-right',
   offset = { x: 20, y: 20 },
@@ -27,6 +30,12 @@ export function ChatWidget({
   const { messages, sendMessage, isTyping } = useChat(selectedConversation?.id || null);
   const [messageInput, setMessageInput] = useState('');
   const [isOpen, setIsOpen] = useState(defaultOpen);
+  const [isMounted, setIsMounted] = useState(false);
+
+  // Only render after mount to avoid SSR hydration issues
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   useEffect(() => {
     if (isWidgetOpen) setIsOpen(true);
@@ -43,7 +52,13 @@ export function ChatWidget({
     setMessageInput('');
   };
 
-  const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  // SSR-safe dark mode detection
+  const isDark = theme === 'dark' || (theme === 'system' && isBrowser && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+  // Don't render on server or before mount
+  if (!isBrowser || !isMounted) {
+    return null;
+  }
 
   const positionStyles = {
     'bottom-right': { bottom: offset.y, right: offset.x },
