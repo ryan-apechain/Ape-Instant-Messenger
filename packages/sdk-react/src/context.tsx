@@ -60,20 +60,38 @@ export function ApeIMProvider({
       return;
     }
     
-    // Check specifically for Glyph wallet provider
     const ethereum = window.ethereum as any;
-    const isGlyph = ethereum?.isGlyph || 
-                    ethereum?.providerMap?.get?.('glyph') ||
-                    (ethereum?.providers?.some?.((p: any) => p.isGlyph));
     
     if (!ethereum) {
       console.warn('Ape IM SDK: No wallet detected');
+      alert('Ape IM requires Glyph wallet. Please install Glyph to use chat.');
       window.open('https://useglyph.io', '_blank');
       return;
     }
     
-    if (!isGlyph) {
-      console.warn('Ape IM SDK: Glyph wallet required');
+    // Find the Glyph provider - check multiple detection methods
+    let glyphProvider = null;
+    
+    // Method 1: Direct isGlyph flag on ethereum object
+    if (ethereum.isGlyph) {
+      glyphProvider = ethereum;
+    }
+    // Method 2: Check providerMap (EIP-6963 style)
+    else if (ethereum.providerMap?.get?.('glyph')) {
+      glyphProvider = ethereum.providerMap.get('glyph');
+    }
+    // Method 3: Check providers array for Glyph
+    else if (ethereum.providers?.length) {
+      glyphProvider = ethereum.providers.find((p: any) => p.isGlyph);
+    }
+    // Method 4: Mobile in-app browser - if single provider and no MetaMask/Coinbase flags, likely Glyph
+    else if (!ethereum.isMetaMask && !ethereum.isCoinbaseWallet && !ethereum.isBraveWallet && !ethereum.isRabby) {
+      // In mobile Glyph browser, ethereum is Glyph even without isGlyph flag
+      glyphProvider = ethereum;
+    }
+    
+    if (!glyphProvider) {
+      console.warn('Ape IM SDK: Glyph wallet required but not detected');
       alert('Ape IM requires Glyph wallet. Please install Glyph to use chat.');
       window.open('https://useglyph.io', '_blank');
       return;
@@ -81,7 +99,7 @@ export function ApeIMProvider({
 
     setIsLoading(true);
     try {
-      const accounts = await ethereum.request({ 
+      const accounts = await glyphProvider.request({ 
         method: 'eth_requestAccounts' 
       });
       
