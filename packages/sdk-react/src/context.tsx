@@ -109,18 +109,39 @@ export function ApeIMProvider({
       
       const walletAddress = accounts[0];
 
-      const res = await fetch(`${normalizedApiUrl}/api/auth/login`, {
+      // Step 1: Request auth challenge from server
+      const challengeRes = await fetch(`${normalizedApiUrl}/api/auth/challenge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ walletAddress })
       });
 
-      if (!res.ok) {
-        const errorText = await res.text();
-        throw new Error(`Login failed: ${errorText}`);
+      if (!challengeRes.ok) {
+        const errorText = await challengeRes.text();
+        throw new Error(`Failed to get challenge: ${errorText}`);
       }
 
-      const data = await res.json();
+      const { challenge } = await challengeRes.json();
+
+      // Step 2: Sign the challenge message with wallet
+      const signature = await glyphProvider.request({
+        method: 'personal_sign',
+        params: [challenge, walletAddress]
+      });
+
+      // Step 3: Verify signature and get session
+      const verifyRes = await fetch(`${normalizedApiUrl}/api/auth/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ walletAddress, signature })
+      });
+
+      if (!verifyRes.ok) {
+        const errorText = await verifyRes.text();
+        throw new Error(`Authentication failed: ${errorText}`);
+      }
+
+      const data = await verifyRes.json();
       setUser(data.user);
       setSessionToken(data.sessionToken);
       localStorage.setItem('ape_im_sdk_session', data.sessionToken);

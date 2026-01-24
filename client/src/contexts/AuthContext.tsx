@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
-import { useAccount, useDisconnect } from "wagmi";
+import { useAccount, useDisconnect, useSignMessage } from "wagmi";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -27,6 +27,7 @@ const SESSION_TOKEN_KEY = "ape_im_session_token";
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { address, isConnected } = useAccount();
   const { disconnect } = useDisconnect();
+  const { signMessageAsync } = useSignMessage();
   const { toast } = useToast();
   const [user, setUser] = useState<User | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(() => {
@@ -37,11 +38,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
   const [isLoading, setIsLoading] = useState(false);
 
-  // Simple login - Glyph handles wallet authentication, we just sync with our backend
+  // Secure login with signature verification
   const loginMutation = useMutation({
     mutationFn: async (walletAddress: string) => {
-      const response = await apiRequest("POST", "/api/auth/login", { walletAddress });
-      return response.json();
+      // Step 1: Get challenge from server
+      const challengeResponse = await apiRequest("POST", "/api/auth/challenge", { walletAddress });
+      const { challenge } = await challengeResponse.json();
+      
+      // Step 2: Sign the challenge message
+      const signature = await signMessageAsync({ message: challenge });
+      
+      // Step 3: Verify signature and get session
+      const verifyResponse = await apiRequest("POST", "/api/auth/verify", { 
+        walletAddress, 
+        signature 
+      });
+      return verifyResponse.json();
     },
     onSuccess: (data) => {
       setUser(data.user);

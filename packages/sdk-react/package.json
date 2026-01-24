@@ -1,6 +1,6 @@
 {
   "name": "ape-im-sdk-react",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "React SDK for Ape Instant Messenger - Add nostalgic AOL-style chat to your ApeChain dApp",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
