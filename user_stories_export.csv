@@ -1,0 +1,12 @@
+Story Title,Assignee,Status,Due,Project,Sprint,Estimates,Epic,Parent-task,Priority,Tag,GitHub Ticket
+"SDK: Enhanced Conversations API with developer-friendly fields (displayPicture, displayName, otherParticipants)",Ryan Smith,Done,,Ape Instant Messenger,,,SDK Development,,Medium,API,
+"SDK: Add 4 new Otherside Feels contract addresses for expanded sticker support",Ryan Smith,Done,,Ape Instant Messenger,,,NFT Features,,Low,Stickers,
+"SDK v1.0.3: Enforce Glyph-only wallet authentication",Ryan Smith,Done,,Ape Instant Messenger,,,SDK Development,,High,Authentication,
+"SDK v1.0.3: Replace inline SVG with production-hosted logo",Ryan Smith,Done,,Ape Instant Messenger,,,SDK Development,,Low,UI,
+"SDK v1.0.3: Refine icon sizing (18px title bar, 48px connect, 32px bubble)",Ryan Smith,Done,,Ape Instant Messenger,,,SDK Development,,Low,UI,
+"SDK v1.0.4: Improve Glyph detection for mobile in-app browsers",Ryan Smith,Done,,Ape Instant Messenger,,,SDK Development,,High,Bug Fix,
+"SDK v1.0.5: Implement secure signature-based authentication (security fix)",Ryan Smith,Done,,Ape Instant Messenger,,,SDK Development,,Critical,Security,
+"SDK: SSR/Next.js compatibility with client-only rendering",Ryan Smith,Done,,Ape Instant Messenger,,,SDK Development,,Medium,Compatibility,
+"Docs: Update SDK and main app documentation for Glyph-only requirement",Ryan Smith,Done,,Ape Instant Messenger,,,Documentation,,Medium,Docs,
+"Main App: Update AuthContext to use secure challenge/verify auth flow",Ryan Smith,Done,,Ape Instant Messenger,,,Security,,Critical,Security,
+"API: Deprecate insecure /api/auth/login endpoint",Ryan Smith,Done,,Ape Instant Messenger,,,Security,,Critical,Security,
