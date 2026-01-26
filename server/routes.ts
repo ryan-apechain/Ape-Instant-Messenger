@@ -219,10 +219,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // Static file download for user stories CSV
-  app.get("/user_stories_export.csv", (req, res) => {
+  app.get("/api/download/user-stories", (req, res) => {
+    const fs = require("fs");
     const path = require("path");
     const filePath = path.join(process.cwd(), "client/public/user_stories_export.csv");
-    res.download(filePath, "user_stories_export.csv");
+    
+    if (fs.existsSync(filePath)) {
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", "attachment; filename=user_stories_export.csv");
+      fs.createReadStream(filePath).pipe(res);
+    } else {
+      res.status(404).json({ error: "File not found" });
+    }
   });
 
   app.post("/api/auth/logout", authMiddleware, async (req, res) => {
