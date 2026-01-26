@@ -218,6 +218,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Static file download for user stories CSV
+  app.get("/user_stories_export.csv", (req, res) => {
+    const path = require("path");
+    const filePath = path.join(process.cwd(), "client/public/user_stories_export.csv");
+    res.download(filePath, "user_stories_export.csv");
+  });
+
   app.post("/api/auth/logout", authMiddleware, async (req, res) => {
     try {
       const sessionToken = req.headers["x-session-token"] as string;
