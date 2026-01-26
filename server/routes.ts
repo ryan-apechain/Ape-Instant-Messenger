@@ -2,6 +2,8 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { storage } from "./storage";
 import { 
   generateAuthChallenge, 
@@ -220,8 +222,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   // Static file download for user stories CSV
   app.get("/api/download/user-stories", (req, res) => {
-    const fs = require("fs");
-    const path = require("path");
     const filePath = path.join(process.cwd(), "client/public/user_stories_export.csv");
     
     if (fs.existsSync(filePath)) {
