@@ -56,7 +56,7 @@
     "cmdk": "^1.1.1",
     "connect-pg-simple": "^10.0.0",
     "date-fns": "^3.6.0",
-    "drizzle-orm": "^0.39.3",
+    "drizzle-orm": "^0.45.2",
     "drizzle-zod": "^0.7.0",
     "embla-carousel-react": "^8.6.0",
     "emoji-mart": "^5.6.0",
@@ -64,6 +64,7 @@
     "express-session": "^1.18.1",
     "framer-motion": "^11.13.1",
     "google-auth-library": "^10.5.0",
+    "h3": "^2.0.1-rc.18",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.453.0",
     "memorystore": "^1.6.7",
@@ -80,6 +81,7 @@
     "recharts": "^2.15.2",
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
+    "tsup": "^8.5.1",
     "tw-animate-css": "^1.2.5",
     "vaul": "^1.1.2",
     "viem": "^2.46.3",
@@ -108,18 +110,40 @@
     "autoprefixer": "^10.4.20",
     "drizzle-kit": "^0.31.8",
     "esbuild": "^0.25.0",
-    "postcss": "^8.4.47",
+    "postcss": "^8.5.10",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.20.5",
     "typescript": "5.6.3",
-    "vite": "^7.3.0"
+    "vite": "^7.3.2"
   },
   "overrides": {
     "drizzle-kit": {
       "@esbuild-kit/esm-loader": "npm:tsx@^4.20.4"
-    }
+    },
+    "axios": "^1.15.3",
+    "bn.js": "^5.2.3",
+    "brace-expansion": "^2.1.1",
+    "defu": "^6.1.5",
+    "fast-xml-parser": "^5.7.0",
+    "follow-redirects": "^1.15.12",
+    "h3": "^2.0.1-rc.18",
+    "@tootallnate/once": "^2.0.1",
+    "hono": "^4.12.18",
+    "lodash": "^4.17.24",
+    "minimatch": "^9.0.7",
+    "path-to-regexp": "^0.1.13",
+    "picomatch": "^4.0.4",
+    "postcss": "^8.5.10",
+    "qs": "^6.15.2",
+    "rollup": "^4.59.0",
+    "socket.io-parser": "^4.2.6",
+    "vite": "^7.3.2",
+    "yaml": "^2.8.3"
   },
   "optionalDependencies": {
     "bufferutil": "^4.0.8"
-  }
+  },
+  "workspaces": [
+    "packages/sdk-react"
+  ]
 }
