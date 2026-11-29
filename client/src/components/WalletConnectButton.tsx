@@ -12,8 +12,8 @@ interface WalletConnectButtonProps {
 }
 
 export function WalletConnectButton({ className, size = "sm", testIdSuffix }: WalletConnectButtonProps) {
-  const { address, isConnected } = useAccount();
-  const { connect, isPending } = useNativeGlyphConnection();
+  const { address, isConnected, isConnecting: isPending } = useAccount();
+  const { connect } = useNativeGlyphConnection();
   const { disconnect } = useDisconnect();
   const { user, logout } = useAuth();
 
