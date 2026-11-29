@@ -1217,7 +1217,8 @@ Request:
 
                   <h2 className="text-lg font-bold mb-3">Record a Tip</h2>
                   <p className="text-sm text-muted-foreground mb-4">
-                    After sending a transaction on-chain, record the tip in the system:
+                    After sending native APE on ApeChain, wait for two confirmations before recording the tip.
+                    The server verifies the sender, recipient, amount, and successful receipt. Each transaction can be recorded only once.
                   </p>
 
                   <CodeBlock
@@ -1228,8 +1229,9 @@ Header: X-Session-Token: YOUR_SESSION_TOKEN
 Request:
 {
   "recipientId": "user-uuid",
+  "tokenType": "native",
   "amount": "0.1",
-  "transactionHash": "0x...",
+  "txHash": "0x...",
   "conversationId": "conv-uuid" // optional
 }
 
@@ -1239,17 +1241,17 @@ Response:
   "senderId": "your-uuid",
   "recipientId": "user-uuid",
   "amount": "0.1",
-  "transactionHash": "0x...",
-  "status": "pending",
+  "txHash": "0x...",
+  "status": "completed",
   "createdAt": "2024-01-15T10:30:00Z"
 }`}
                   />
 
                   <h2 className="text-lg font-bold mb-3 mt-6">Tip Status Values</h2>
                   <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
-                    <li><code>pending</code> - Transaction submitted, awaiting confirmation</li>
-                    <li><code>confirmed</code> - Transaction confirmed on ApeChain</li>
-                    <li><code>failed</code> - Transaction failed</li>
+                    <li><code>completed</code> - Verified native APE transfer with at least two confirmations</li>
+                    <li>Unverified, pending, failed, mismatched, and duplicate transactions are rejected without creating a tip.</li>
+                    <li>Only native APE is supported. Do not supply status, sender, or token-contract fields.</li>
                   </ul>
 
                   <h2 className="text-lg font-bold mb-3 mt-6">SDK Hook</h2>

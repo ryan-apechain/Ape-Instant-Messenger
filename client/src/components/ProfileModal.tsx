@@ -348,7 +348,6 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
         status,
         profilePicture,
         readReceiptsEnabled,
-        isProfileComplete: true,
       };
 
       // If using NFT as PFP, save the contract info

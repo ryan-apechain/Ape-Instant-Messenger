@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Coins, Wallet, ArrowRight, Check } from "lucide-react";
-import { useAccount, useBalance, useSendTransaction } from "wagmi";
+import { useAccount, useBalance, useSendTransaction, usePublicClient } from "wagmi";
 import { parseEther, formatEther } from "viem";
 import { apeChain } from "@/lib/wagmi";
 import { useMutation } from "@tanstack/react-query";
@@ -30,6 +30,7 @@ export function TipModal({ isOpen, onClose, recipient, conversationId }: TipModa
   const { toast } = useToast();
   const isDark = theme === "dark";
   const { address } = useAccount();
+  const publicClient = usePublicClient({ chainId: apeChain.id });
   const [amount, setAmount] = useState("0.01");
   const [txStatus, setTxStatus] = useState<"idle" | "pending" | "success" | "error">("idle");
 
@@ -68,17 +69,28 @@ export function TipModal({ isOpen, onClose, recipient, conversationId }: TipModa
           value: parseEther(amount),
         },
         {
-          onSuccess: (hash) => {
-            setTxStatus("success");
-            recordTipMutation.mutate(hash);
-            toast({
-              title: "Tip sent!",
-              description: `You sent ${amount} APE to ${recipient.username}`,
-            });
-            setTimeout(() => {
-              onClose();
-              setTxStatus("idle");
-            }, 2000);
+          onSuccess: async (hash) => {
+            try {
+              if (!publicClient) throw new Error("ApeChain connection unavailable");
+              await publicClient.waitForTransactionReceipt({ hash, confirmations: 2 });
+              await recordTipMutation.mutateAsync(hash);
+              setTxStatus("success");
+              toast({
+                title: "Tip confirmed!",
+                description: `You sent ${amount} APE to ${recipient.username}`,
+              });
+              setTimeout(() => {
+                onClose();
+                setTxStatus("idle");
+              }, 2000);
+            } catch {
+              setTxStatus("error");
+              toast({
+                title: "Tip not recorded",
+                description: `Your transaction was submitted (${hash}). Confirmation could not be recorded. Check the explorer before sending again.`,
+                variant: "destructive",
+              });
+            }
           },
           onError: (error) => {
             setTxStatus("error");

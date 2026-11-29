@@ -88,7 +88,7 @@ export interface IStorage {
 
   // Tips
   getTips(userId: string): Promise<Tip[]>;
-  createTip(tip: InsertTip): Promise<Tip>;
+  createTip(tip: InsertTip, message?: InsertMessage): Promise<Tip>;
 
   // Reactions
   getReactions(messageId: string): Promise<(Reaction & { user: User })[]>;
@@ -534,9 +534,26 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(tips.createdAt));
   }
 
-  async createTip(tip: InsertTip): Promise<Tip> {
-    const [created] = await db.insert(tips).values(tip).returning();
-    return created;
+  async createTip(tip: InsertTip, message?: InsertMessage): Promise<Tip> {
+    if (!tip.txHash || tip.status !== "completed") throw new Error("Verified transaction required");
+    const txHash = tip.txHash.toLowerCase();
+    return db.transaction(async (tx) => {
+      // A transaction-scoped database lock serializes concurrent replay attempts,
+      // including requests handled by different server processes.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${txHash}, 0))`);
+      const [existing] = await tx.select({ id: tips.id }).from(tips)
+        .where(sql`lower(${tips.txHash}) = ${txHash}`).limit(1);
+      if (existing) throw new Error("Transaction already recorded");
+      let messageId: string | undefined;
+      if (message) {
+        const [createdMessage] = await tx.insert(messages).values(message).returning();
+        messageId = createdMessage.id;
+        await tx.update(conversations).set({ lastMessageAt: new Date() })
+          .where(eq(conversations.id, message.conversationId));
+      }
+      const [created] = await tx.insert(tips).values({ ...tip, txHash, messageId }).returning();
+      return created;
+    });
   }
 
   // Reactions

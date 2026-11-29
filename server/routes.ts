@@ -20,6 +20,9 @@ import { verifyTokenAccess, getTokenInfo, generateInviteCode, type TokenStandard
 import { insertUserSchema, insertMessageSchema, insertFriendSchema, insertConversationSchema, insertTipSchema } from "@shared/schema";
 import { z } from "zod";
 import { cookieSessionToken, requestSessionToken, setSessionCookie, clearSessionCookie, isSameOrigin, protectCookieRequests } from "./sessionTransport";
+import { profileUpdateSchema } from "./profileValidation";
+import { tipRequestSchema, verifyNativeTip, TipVerificationError } from "./tipVerification";
+import type { Address } from "viem";
 
 // Store connected clients for real-time messaging
 const clients = new Map<string, { ws: WebSocket; session: AuthSession }>();
@@ -359,14 +362,23 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not authorized to update this user" });
       }
 
-      const updates = req.body;
-      const user = await storage.updateUser(req.params.id, updates);
+      const parsed = profileUpdateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid profile update" });
+      }
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ error: "User not found" });
+      const updates = parsed.data;
+      const user = await storage.updateUser(req.params.id, {
+        ...updates,
+        isProfileComplete: !!(updates.username ?? current.username)?.trim(),
+      });
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
       return res.json(user);
     } catch (error: any) {
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: "Unable to update profile" });
     }
   });
 
@@ -1158,46 +1170,48 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(401).json({ error: "User not found" });
       }
 
-      const { recipientId, tokenType, tokenAddress, tokenId, amount, txHash, conversationId } = req.body;
-
-      if (!recipientId || !tokenType) {
-        return res.status(400).json({ error: "Recipient and token type required" });
+      const parsed = tipRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "A native APE tip with a positive amount and transaction hash is required; unsupported fields are not accepted" });
       }
+      const { recipientId, tokenType, amount, txHash, conversationId } = parsed.data;
+      const recipient = await storage.getUser(recipientId);
+      if (!recipient) return res.status(404).json({ error: "Recipient not found" });
 
-      // Create message for the tip if in a conversation
-      let messageId: string | undefined;
       if (conversationId) {
-        // Verify user is a member of the conversation
-        const isMember = await isConversationMember(req.authSession!.userId, conversationId);
-        if (!isMember) {
-          return res.status(403).json({ error: "Not a member of this conversation" });
+        const [senderMember, recipientMember] = await Promise.all([
+          isConversationMember(user.id, conversationId),
+          isConversationMember(recipientId, conversationId),
+        ]);
+        if (!senderMember || !recipientMember) {
+          return res.status(403).json({ error: "Sender and recipient must belong to this conversation" });
         }
-
-        const recipient = await storage.getUser(recipientId);
-        const message = await storage.createMessage({
-          conversationId,
-          senderId: user.id,
-          content: `Sent ${amount} ${tokenType === "native" ? "APE" : "tokens"} to ${recipient?.username || "user"}`,
-          formatting: null,
-        });
-        messageId = message.id;
       }
 
+      await verifyNativeTip(parsed.data, req.authSession!.walletAddress as Address, recipient.walletAddress as Address);
       const tip = await storage.createTip({
         senderId: user.id,
         recipientId,
         tokenType,
-        tokenAddress,
-        tokenId,
         amount,
         txHash,
-        status: txHash ? "completed" : "pending",
-        messageId,
-      });
+        status: "completed",
+      }, conversationId ? {
+        conversationId,
+        senderId: user.id,
+        content: `Sent ${amount} APE to ${recipient.username || "user"}`,
+        formatting: null,
+      } : undefined);
 
       return res.json(tip);
     } catch (error: any) {
-      return res.status(500).json({ error: error.message });
+      if (error instanceof TipVerificationError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      if (error?.message === "Transaction already recorded") {
+        return res.status(409).json({ error: "Transaction already recorded" });
+      }
+      return res.status(500).json({ error: "Unable to record tip" });
     }
   });
 
