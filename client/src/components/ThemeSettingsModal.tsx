@@ -81,7 +81,7 @@ const NOTIFICATION_SOUNDS = [
 ];
 
 export function ThemeSettingsModal({ open, onClose, conversationId }: ThemeSettingsModalProps) {
-  const { sessionToken } = useAuth();
+  const { hasSession } = useAuth();
   const { toast } = useToast();
   const isConversationSpecific = !!conversationId;
 
@@ -94,13 +94,13 @@ export function ThemeSettingsModal({ open, onClose, conversationId }: ThemeSetti
   const { data: userPrefs } = useQuery<UserPreferencesData>({
     queryKey: ["/api/preferences"],
     queryFn: getQueryFn({ on401: "returnNull" }),
-    enabled: open && !!sessionToken,
+    enabled: open && hasSession,
   });
 
   const { data: convPrefs } = useQuery<ConversationPreferencesData>({
     queryKey: ["/api/conversations", conversationId, "preferences"],
     queryFn: getQueryFn({ on401: "returnNull" }),
-    enabled: open && isConversationSpecific && !!sessionToken && !!conversationId,
+    enabled: open && isConversationSpecific && hasSession && !!conversationId,
   });
 
   useEffect(() => {

@@ -1,1 +1,2 @@
 - [Unattended schema sync](unattended-schema-sync.md) — Drizzle can prompt despite --force and exit successfully on EOF; require explicit completion.
+- [Session security boundaries](session-security.md) — cookie sessions in the app; embedded SDK tokens stay in memory to preserve external-host compatibility.

@@ -19,6 +19,7 @@ import { getUserFeels, getAllAvailableFeels, FEELS_CONTRACT_ADDRESS } from "./fe
 import { verifyTokenAccess, getTokenInfo, generateInviteCode, type TokenStandard } from "./tokenGating";
 import { insertUserSchema, insertMessageSchema, insertFriendSchema, insertConversationSchema, insertTipSchema } from "@shared/schema";
 import { z } from "zod";
+import { cookieSessionToken, requestSessionToken, setSessionCookie, clearSessionCookie, isSameOrigin, protectCookieRequests } from "./sessionTransport";
 
 // Store connected clients for real-time messaging
 const clients = new Map<string, { ws: WebSocket; session: AuthSession }>();
@@ -41,7 +42,7 @@ declare global {
 
 // Authentication middleware
 function authMiddleware(req: Request, res: Response, next: NextFunction) {
-  const sessionToken = req.headers["x-session-token"] as string;
+  const sessionToken = requestSessionToken(req);
   
   if (!sessionToken) {
     return res.status(401).json({ error: "Authentication required" });
@@ -57,6 +58,7 @@ function authMiddleware(req: Request, res: Response, next: NextFunction) {
 }
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+  app.use("/api", protectCookieRequests);
   // WebSocket setup for real-time messaging
   const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
 
@@ -69,7 +71,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
         if (message.type === "auth") {
           // Authenticate WebSocket connection with session token
-          const session = getSession(message.sessionToken);
+          const cookieToken = cookieSessionToken(req);
+          const token = cookieToken ? (isSameOrigin(req) ? cookieToken : undefined) : message.sessionToken;
+          const session = typeof token === "string" ? getSession(token) : undefined;
           if (session) {
             authenticatedSession = session;
             clients.set(session.userId, { ws, session });
@@ -143,7 +147,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           }
         }
       } catch (error) {
-        console.error("WebSocket message error:", error);
+        console.error("WebSocket message error");
       }
     });
 
@@ -178,7 +182,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const challenge = generateAuthChallenge(walletAddress);
       return res.json({ challenge });
     } catch (error: any) {
-      console.error("Challenge generation error:", error);
+      console.error("Challenge generation error");
       return res.status(500).json({ error: error.message });
     }
   });
@@ -210,13 +214,20 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       // Create session
       const session = createSession(result.sessionToken!, user.id, walletAddress);
 
+      if (req.headers["x-session-mode"] === "cookie") {
+        setSessionCookie(res, result.sessionToken!, session.expiresAt);
+        res.setHeader("Cache-Control", "no-store");
+        return res.json({ user, expiresAt: session.expiresAt });
+      }
+
+      res.setHeader("Cache-Control", "no-store");
       return res.json({
         user,
         sessionToken: result.sessionToken,
         expiresAt: session.expiresAt,
       });
     } catch (error: any) {
-      console.error("Verification error:", error);
+      console.error("Verification error");
       return res.status(500).json({ error: error.message });
     }
   });
@@ -236,8 +247,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/auth/logout", authMiddleware, async (req, res) => {
     try {
-      const sessionToken = req.headers["x-session-token"] as string;
+      const sessionToken = requestSessionToken(req)!;
       invalidateSession(sessionToken);
+      clearSessionCookie(res);
       
       if (req.authSession) {
         await storage.updateUser(req.authSession.userId, { status: "offline" });
@@ -273,7 +285,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         linkedWallets: user?.linkedWallets || [],
       });
     } catch (error: any) {
-      console.error("Error syncing linked wallets:", error);
+      console.error("Error syncing linked wallets");
       return res.status(500).json({ error: error.message });
     }
   });
@@ -375,7 +387,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         contractAddress: FEELS_CONTRACT_ADDRESS 
       });
     } catch (error: any) {
-      console.error("Feels fetch error:", error);
+      console.error("Feels fetch error");
       return res.json({ owned: [], available: [], contractAddress: FEELS_CONTRACT_ADDRESS });
     }
   });
@@ -401,7 +413,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
       
       if (!response.ok) {
-        console.error("Alchemy API error:", await response.text());
+        console.error("Alchemy API error");
         return res.json([]);
       }
       
@@ -418,7 +430,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       
       return res.json(nfts);
     } catch (error: any) {
-      console.error("NFT fetch error:", error);
+      console.error("NFT fetch error");
       return res.json([]);
     }
   });
@@ -452,7 +464,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           });
           
           if (!response.ok) {
-            console.error(`Alchemy API error for ${walletAddress}:`, await response.text());
+            console.error("Alchemy API error");
             return;
           }
           
@@ -477,13 +489,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
             });
           });
         } catch (err) {
-          console.error(`Error fetching NFTs for ${walletAddress}:`, err);
+          console.error("Error fetching NFTs");
         }
       }));
       
       return res.json(allNfts);
     } catch (error: any) {
-      console.error("Multi-wallet NFT fetch error:", error);
+      console.error("Multi-wallet NFT fetch error");
       return res.json([]);
     }
   });
@@ -507,7 +519,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
       
       if (!response.ok) {
-        console.error("Alchemy NFT metadata error:", await response.text());
+        console.error("Alchemy NFT metadata error");
         return res.status(404).json({ error: "NFT not found" });
       }
       
@@ -522,7 +534,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         collection: nft.contract?.name || "Unknown Collection",
       });
     } catch (error: any) {
-      console.error("NFT metadata fetch error:", error);
+      console.error("NFT metadata fetch error");
       return res.status(404).json({ error: "NFT not found" });
     }
   });
@@ -550,7 +562,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const response = await fetch(endpoint);
       
       if (!response.ok) {
-        console.error("GIPHY API error:", await response.text());
+        console.error("GIPHY API error");
         return res.json([]);
       }
 
@@ -565,7 +577,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       return res.json(gifs);
     } catch (error: any) {
-      console.error("GIF search error:", error);
+      console.error("GIF search error");
       return res.json([]);
     }
   });
@@ -705,9 +717,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/conversations", authMiddleware, async (req, res) => {
     try {
-      console.log("[DEBUG] Creating conversation");
-      console.log("[DEBUG] User ID:", req.authSession!.userId);
-      console.log("[DEBUG] Body:", req.body);
       
       const { participantIds, isGroup, name } = req.body;
 
@@ -721,7 +730,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!isGroup && participantIds.length === 1) {
         const existing = await storage.findDirectConversation(userId, participantIds[0]);
         if (existing) {
-          console.log("[DEBUG] Found existing conversation:", existing.id);
           const withDetails = await storage.getConversationWithDetails(existing.id);
           return res.json(withDetails);
         }
@@ -731,7 +739,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         { createdBy: userId, isGroup: isGroup || false, name },
         participantIds
       );
-      console.log("[DEBUG] Created conversation:", conversation.id);
 
       const withDetails = await storage.getConversationWithDetails(conversation.id);
       return res.json(withDetails);
@@ -777,13 +784,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/conversations/:id/messages", authMiddleware, async (req, res) => {
     try {
-      console.log("[DEBUG] Creating message for conversation:", req.params.id);
-      console.log("[DEBUG] User ID:", req.authSession!.userId);
-      console.log("[DEBUG] Body:", req.body);
       
       // Verify user is a member of the conversation
       const isMember = await isConversationMember(req.authSession!.userId, req.params.id);
-      console.log("[DEBUG] Is member:", isMember);
       if (!isMember) {
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
@@ -794,7 +797,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       const user = await storage.getUser(req.authSession!.userId);
-      console.log("[DEBUG] User found:", user?.username);
       if (!user) {
         return res.status(401).json({ error: "User not found" });
       }
@@ -818,7 +820,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (parentMessageId) {
         await storage.incrementReplyCount(parentMessageId);
       }
-      console.log("[DEBUG] Message created:", message.id);
 
       // Notify WebSocket clients
       const conv = await storage.getConversationWithDetails(req.params.id);
@@ -1286,7 +1287,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         duration,
       });
     } catch (error: any) {
-      console.error("Error generating voice upload URL:", error);
+      console.error("Error generating voice upload URL");
       return res.status(500).json({ error: error.message });
     }
   });
@@ -1345,7 +1346,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       return res.json(fullMessage);
     } catch (error: any) {
-      console.error("Error creating voice message:", error);
+      console.error("Error creating voice message");
       return res.status(500).json({ error: error.message });
     }
   });
@@ -1593,7 +1594,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         inviteLink: `/invite/${inviteCode}`,
       });
     } catch (error: any) {
-      console.error("Error creating token-gated chat:", error);
+      console.error("Error creating token-gated chat");
       return res.status(500).json({ error: error.message });
     }
   });
@@ -1719,7 +1720,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       return res.json(withDetails);
     } catch (error: any) {
-      console.error("Error joining token-gated chat:", error);
+      console.error("Error joining token-gated chat");
       return res.status(500).json({ error: error.message });
     }
   });
@@ -1816,7 +1817,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
           if (!verification.hasAccess) {
             await storage.removeConversationParticipant(conv.id, user.id);
-            console.log(`[TokenGate] Revoked access for ${user.username} from ${conv.name}`);
             
             // Notify user via WebSocket
             const client = clients.get(user.id);
@@ -1836,7 +1836,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         }
       }
     } catch (error) {
-      console.error("[TokenGate] Error validating memberships:", error);
+      console.error("[TokenGate] Error validating memberships");
     }
   }, 300000); // 5 minutes
 
@@ -1854,7 +1854,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         });
       }
     } catch (error) {
-      console.error("[Cleanup] Error deleting ephemeral messages:", error);
+      console.error("[Cleanup] Error deleting ephemeral messages");
     }
   }, 30000);
 

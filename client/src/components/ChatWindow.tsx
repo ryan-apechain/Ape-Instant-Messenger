@@ -235,7 +235,7 @@ export function ChatWindow({
   onClose,
   onOpenTipModal,
 }: ChatWindowProps) {
-  const { user } = useAuth();
+  const { user, hasSession } = useAuth();
   const { theme } = useTheme();
   const { toast } = useToast();
   const isDark = theme === "dark";
@@ -324,12 +324,11 @@ export function ChatWindow({
   } = useInfiniteQuery<MessagesPage>({
     queryKey: ["/api/conversations", conversation?.id, "messages"],
     queryFn: async ({ pageParam }) => {
-      const sessionToken = localStorage.getItem("ape_im_session_token");
       const url = pageParam 
         ? `/api/conversations/${conversation?.id}/messages?cursor=${encodeURIComponent(pageParam as string)}`
         : `/api/conversations/${conversation?.id}/messages`;
       const res = await fetch(url, {
-        headers: { "x-session-token": sessionToken || "" },
+        credentials: "same-origin",
       });
       if (!res.ok) throw new Error("Failed to fetch messages");
       return res.json();
@@ -381,8 +380,7 @@ export function ChatWindow({
   });
 
   // WebSocket for typing indicators
-  const sessionToken = localStorage.getItem("ape_im_session_token");
-  const { sendTyping, on } = useWebSocket(sessionToken);
+  const { sendTyping, on } = useWebSocket(hasSession);
 
   // Handle incoming typing events
   useEffect(() => {
@@ -776,11 +774,7 @@ export function ChatWindow({
       
       if (hasUnreadFromOthers) {
         try {
-          const sessionToken = localStorage.getItem("ape_im_session_token");
           const headers: Record<string, string> = { "Content-Type": "application/json" };
-          if (sessionToken) {
-            headers["x-session-token"] = sessionToken;
-          }
           await fetch(`/api/conversations/${conversation.id}/read`, {
             method: "POST",
             headers,
@@ -906,11 +900,7 @@ export function ChatWindow({
     }
     setIsLoadingGifs(true);
     try {
-      const sessionToken = localStorage.getItem("ape_im_session_token");
       const headers: Record<string, string> = {};
-      if (sessionToken) {
-        headers["x-session-token"] = sessionToken;
-      }
       const res = await fetch(`/api/gifs/search?q=${encodeURIComponent(query)}`, {
         credentials: "include",
         headers,
@@ -967,11 +957,7 @@ export function ChatWindow({
     setIsUploadingImage(true);
     try {
       // Step 1: Request presigned URL from backend
-      const sessionToken = localStorage.getItem("ape_im_session_token");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (sessionToken) {
-        headers["x-session-token"] = sessionToken;
-      }
 
       const urlRes = await fetch("/api/uploads/request-url", {
         method: "POST",
@@ -1027,11 +1013,7 @@ export function ChatWindow({
     setReactionPickerMessageId(null);
     setReactionPickerElement(null);
     try {
-      const sessionToken = localStorage.getItem("ape_im_session_token");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (sessionToken) {
-        headers["x-session-token"] = sessionToken;
-      }
 
       await fetch(`/api/messages/${messageId}/reactions`, {
         method: "POST",
@@ -1052,11 +1034,7 @@ export function ChatWindow({
   // Remove a reaction
   const handleRemoveReaction = async (messageId: string, emoji: string) => {
     try {
-      const sessionToken = localStorage.getItem("ape_im_session_token");
       const headers: Record<string, string> = {};
-      if (sessionToken) {
-        headers["x-session-token"] = sessionToken;
-      }
 
       await fetch(`/api/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`, {
         method: "DELETE",

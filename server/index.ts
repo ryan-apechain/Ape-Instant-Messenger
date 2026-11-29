@@ -3,9 +3,11 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { storage } from "./storage";
+import { privateRequestLogger, securityHeaders } from "./httpHardening";
 
 const app = express();
 const httpServer = createServer(app);
+app.use(securityHeaders);
 
 declare module "http" {
   interface IncomingMessage {
@@ -34,31 +36,7 @@ export function log(message: string, source = "express") {
   console.log(`${formattedTime} [${source}] ${message}`);
 }
 
-app.use((req, res, next) => {
-  const start = Date.now();
-  const path = req.path;
-  let capturedJsonResponse: Record<string, any> | undefined = undefined;
-
-  const originalResJson = res.json;
-  res.json = function (bodyJson, ...args) {
-    capturedJsonResponse = bodyJson;
-    return originalResJson.apply(res, [bodyJson, ...args]);
-  };
-
-  res.on("finish", () => {
-    const duration = Date.now() - start;
-    if (path.startsWith("/api")) {
-      let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
-      }
-
-      log(logLine);
-    }
-  });
-
-  next();
-});
+app.use(privateRequestLogger(log));
 
 (async () => {
   await registerRoutes(httpServer, app);
@@ -68,7 +46,8 @@ app.use((req, res, next) => {
     const message = err.message || "Internal Server Error";
 
     res.status(status).json({ message });
-    throw err;
+    // Raw errors (including JSON parser errors) may carry the request body.
+    log("Request failed");
   });
 
   // importantly only setup vite in development and after
@@ -113,14 +92,14 @@ app.use((req, res, next) => {
           
           // Mark as sent
           await storage.updateScheduledMessageStatus(scheduled.id, "sent");
-          log(`Scheduled message ${scheduled.id} sent successfully`);
-        } catch (err: any) {
-          log(`Failed to send scheduled message ${scheduled.id}: ${err.message}`);
+          log("Scheduled message sent successfully");
+        } catch {
+          log("Failed to send scheduled message");
           await storage.updateScheduledMessageStatus(scheduled.id, "failed");
         }
       }
-    } catch (error: any) {
-      log(`Scheduled message processor error: ${error.message}`);
+    } catch {
+      log("Scheduled message processor error");
     }
   }, 30000); // Every 30 seconds
 })();

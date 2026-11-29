@@ -29,7 +29,7 @@ interface UserPreferences {
 
 export default function Messenger() {
   const [, navigate] = useLocation();
-  const { user, isAuthenticated, isLoading, sessionToken, loginPending, isConnected: walletConnected } = useAuth();
+  const { user, isAuthenticated, isLoading, hasSession, loginPending, isConnected: walletConnected } = useAuth();
   const { theme } = useTheme();
   const { toast } = useToast();
   const isDark = theme === "dark";
@@ -42,7 +42,7 @@ export default function Messenger() {
   });
   
   // Connect to WebSocket for real-time updates with notification config
-  const { isConnected: wsConnected, on: onWebSocketEvent } = useWebSocket(sessionToken, {
+  const { isConnected: wsConnected, on: onWebSocketEvent } = useWebSocket(hasSession, {
     soundEnabled: userPreferences?.soundEnabled,
     notificationSound: userPreferences?.notificationSound,
     currentUserId: user?.id,
@@ -95,11 +95,11 @@ export default function Messenger() {
     // - Loading is in progress
     // - Login mutation is pending
     // - Wallet is connected but auth hasn't completed yet (race condition)
-    const isAuthenticating = walletConnected && !user && !sessionToken;
+    const isAuthenticating = walletConnected && !user && !hasSession;
     if (!isLoading && !loginPending && !isAuthenticating && !isAuthenticated) {
       navigate("/");
     }
-  }, [isAuthenticated, isLoading, loginPending, walletConnected, user, sessionToken, navigate]);
+  }, [isAuthenticated, isLoading, loginPending, walletConnected, user, hasSession, navigate]);
 
   // Only show profile modal if profile is incomplete AND this isn't the first mount
   // (Landing page handles initial profile setup)
@@ -184,7 +184,7 @@ export default function Messenger() {
   };
 
   // Show loading only while authentication is actively in progress
-  const isAuthenticating = walletConnected && !user && !sessionToken;
+  const isAuthenticating = walletConnected && !user && !hasSession;
   const showLoading = loginPending || isAuthenticating;
   
   if (showLoading) {

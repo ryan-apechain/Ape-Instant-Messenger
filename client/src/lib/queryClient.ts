@@ -1,14 +1,5 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
-const SESSION_TOKEN_KEY = "ape_im_session_token";
-
-function getSessionToken(): string | null {
-  if (typeof window !== "undefined") {
-    return localStorage.getItem(SESSION_TOKEN_KEY);
-  }
-  return null;
-}
-
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
@@ -27,11 +18,6 @@ export async function apiRequest(
     headers["Content-Type"] = "application/json";
   }
   
-  const sessionToken = getSessionToken();
-  if (sessionToken) {
-    headers["x-session-token"] = sessionToken;
-  }
-
   const res = await fetch(url, {
     method,
     headers,
@@ -50,11 +36,6 @@ export const getQueryFn: <T>(options: {
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
     const headers: Record<string, string> = {};
-    const sessionToken = getSessionToken();
-    if (sessionToken) {
-      headers["x-session-token"] = sessionToken;
-    }
-
     const res = await fetch(queryKey.join("/") as string, {
       credentials: "include",
       headers,
@@ -83,6 +64,7 @@ export function getActiveQueryClient(): QueryClient | null {
 // Proxy object that delegates to the active QueryClient
 // This allows existing code to call queryClient.invalidateQueries() etc.
 export const queryClient = {
+  clear: () => activeQueryClient?.clear(),
   invalidateQueries: (options?: any) => {
     if (activeQueryClient) {
       return activeQueryClient.invalidateQueries(options);

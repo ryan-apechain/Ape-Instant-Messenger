@@ -63,7 +63,7 @@ export async function verifyAuthSignature(
     
     return { valid: true, sessionToken };
   } catch (error: any) {
-    console.error("Signature verification error:", error);
+    console.error("Signature verification error");
     return { valid: false, error: "Failed to verify signature" };
   }
 }

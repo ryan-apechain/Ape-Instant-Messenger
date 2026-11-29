@@ -130,9 +130,7 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
       const fetchPromises = allWalletAddresses.map(async (addr, idx) => {
         try {
           const response = await fetch(`/api/nfts/${addr}`, {
-            headers: {
-              "x-session-token": localStorage.getItem("ape_im_session_token") || "",
-            },
+            credentials: "same-origin",
           });
           
           if (!response.ok) return [];
@@ -237,9 +235,7 @@ export function ProfileModal({ isOpen, onClose, isInitialSetup = false }: Profil
               // NFT from linked wallet or known collection - fetch metadata
               try {
                 const metadataResponse = await fetch(`/api/nfts/metadata/${contractAddress}/${token.id}`, {
-                  headers: {
-                    "x-session-token": localStorage.getItem("ape_im_session_token") || "",
-                  },
+                  credentials: "same-origin",
                 });
                 
                 if (metadataResponse.ok) {

@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import apeLogo from "@assets/8-bit_APE_LOGO_1766369290248.png";
+import apeLogo from "@/assets/ape-logo.png";
 
 interface AIMIconProps {
   size?: "sm" | "md" | "lg" | "xl";

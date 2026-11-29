@@ -73,6 +73,19 @@ The widget automatically handles server-side rendering by returning `null` durin
 
 ## Configuration
 
+### Session security
+
+The main app uses an HttpOnly, Secure (in production), SameSite=Strict session
+cookie. Its browser JavaScript never receives the session token.
+
+Embedded SDK sessions use bearer headers for compatibility with external hosts.
+The SDK keeps that token only in memory, never in localStorage or sessionStorage,
+and removes previously saved SDK tokens on mount. Users must reconnect after a
+page reload. Do not persist the `sessionToken` returned by the SDK yourself.
+In-memory bearer tokens can still be accessed by scripts executing in the host
+page; host applications should enforce a restrictive script CSP and continue
+escaping untrusted content.
+
 ### ApeIMProvider Props
 
 | Prop | Type | Default | Description |

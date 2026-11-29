@@ -16,10 +16,10 @@ interface NotificationConfig {
   currentUserId?: string;
 }
 
-export function useWebSocket(sessionToken: string | null, notificationConfig?: NotificationConfig) {
+export function useWebSocket(hasSession: boolean, notificationConfig?: NotificationConfig) {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const sessionTokenRef = useRef<string | null>(sessionToken);
+  const hasSessionRef = useRef(hasSession);
   const notificationConfigRef = useRef<NotificationConfig | undefined>(notificationConfig);
   const [isConnected, setIsConnected] = useState(false);
   const handlersRef = useRef<Map<string, Set<MessageHandler>>>(new Map());
@@ -30,14 +30,13 @@ export function useWebSocket(sessionToken: string | null, notificationConfig?: N
     notificationConfigRef.current = notificationConfig;
   }, [notificationConfig]);
 
-  // Keep token ref in sync
+  // Keep session status in sync; the credential is sent only as an HttpOnly cookie.
   useEffect(() => {
-    sessionTokenRef.current = sessionToken;
-  }, [sessionToken]);
+    hasSessionRef.current = hasSession;
+  }, [hasSession]);
 
   const connect = useCallback(() => {
-    const token = sessionTokenRef.current;
-    if (!token || wsRef.current?.readyState === WebSocket.OPEN || isConnectingRef.current) {
+    if (!hasSessionRef.current || wsRef.current?.readyState === WebSocket.OPEN || isConnectingRef.current) {
       return;
     }
     isConnectingRef.current = true;
@@ -47,7 +46,7 @@ export function useWebSocket(sessionToken: string | null, notificationConfig?: N
 
     ws.onopen = () => {
       console.log("[WebSocket] Connected, authenticating...");
-      ws.send(JSON.stringify({ type: "auth", sessionToken: sessionTokenRef.current }));
+      ws.send(JSON.stringify({ type: "auth" }));
     };
 
     ws.onmessage = (event) => {
@@ -155,7 +154,7 @@ export function useWebSocket(sessionToken: string | null, notificationConfig?: N
       isConnectingRef.current = false;
 
       // Reconnect after 3 seconds if we still have a valid token
-      if (sessionTokenRef.current) {
+      if (hasSessionRef.current) {
         reconnectTimeoutRef.current = setTimeout(() => {
           console.log("[WebSocket] Reconnecting...");
           connect();
@@ -204,19 +203,19 @@ export function useWebSocket(sessionToken: string | null, notificationConfig?: N
     };
   }, []);
 
-  // Connect when we have a session token
+  // Connect when the cookie session has been established.
   useEffect(() => {
-    if (sessionToken) {
-      // Use a small delay to ensure token ref is updated
+    if (hasSession) {
+      // Use a small delay to ensure the session ref is updated.
       const timer = setTimeout(() => {
         connect();
       }, 100);
       return () => clearTimeout(timer);
     } else {
-      // No token - disconnect
+      // No session - disconnect.
       disconnect();
     }
-  }, [sessionToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hasSession]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cleanup on unmount
   useEffect(() => {

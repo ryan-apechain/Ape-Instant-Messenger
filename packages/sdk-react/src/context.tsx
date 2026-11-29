@@ -26,33 +26,10 @@ export function ApeIMProvider({
   const normalizedApiUrl = apiUrl.endsWith('/') ? apiUrl.slice(0, -1) : apiUrl;
 
   useEffect(() => {
-    const storedToken = localStorage.getItem('ape_im_sdk_session');
-    if (storedToken) {
-      validateSession(storedToken);
-    } else {
-      setIsLoading(false);
-    }
+    // Remove legacy persisted credentials. SDK bearer tokens now live only in memory.
+    try { localStorage.removeItem('ape_im_sdk_session'); } catch { /* Storage may be disabled. */ }
+    setIsLoading(false);
   }, []);
-
-  const validateSession = async (token: string) => {
-    try {
-      const res = await fetch(`${normalizedApiUrl}/api/users/me`, {
-        headers: { 'X-Session-Token': token }
-      });
-      if (res.ok) {
-        const userData = await res.json();
-        setUser(userData);
-        setSessionToken(token);
-        onConnect?.(userData);
-      } else {
-        localStorage.removeItem('ape_im_sdk_session');
-      }
-    } catch (err) {
-      console.error('Session validation failed:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const connect = useCallback(async () => {
     if (typeof window === 'undefined') {
@@ -144,7 +121,6 @@ export function ApeIMProvider({
       const data = await verifyRes.json();
       setUser(data.user);
       setSessionToken(data.sessionToken);
-      localStorage.setItem('ape_im_sdk_session', data.sessionToken);
       onConnect?.(data.user);
     } catch (err) {
       console.error('Ape IM SDK: Connection failed:', err);
@@ -164,7 +140,6 @@ export function ApeIMProvider({
     }
     setUser(null);
     setSessionToken(null);
-    localStorage.removeItem('ape_im_sdk_session');
     onDisconnect?.();
   }, [normalizedApiUrl, sessionToken, onDisconnect]);
 

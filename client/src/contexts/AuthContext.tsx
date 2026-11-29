@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { useAccount, useDisconnect, useSignMessage } from "wagmi";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -11,7 +11,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   walletAddress: string | undefined;
   isConnected: boolean;
-  sessionToken: string | null;
+  hasSession: boolean;
   loginPending: boolean;
   login: () => Promise<void>;
   logout: () => void;
@@ -21,22 +21,15 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Session storage key
-const SESSION_TOKEN_KEY = "ape_im_session_token";
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { address, isConnected } = useAccount();
   const { disconnect } = useDisconnect();
   const { signMessageAsync } = useSignMessage();
   const { toast } = useToast();
   const [user, setUser] = useState<User | null>(null);
-  const [sessionToken, setSessionToken] = useState<string | null>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem(SESSION_TOKEN_KEY);
-    }
-    return null;
-  });
-  const [isLoading, setIsLoading] = useState(false);
+  const [hasSession, setHasSession] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const wasConnected = useRef(isConnected);
 
   // Secure login with signature verification
   const loginMutation = useMutation({
@@ -49,19 +42,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const signature = await signMessageAsync({ message: challenge });
       
       // Step 3: Verify signature and get session
-      const verifyResponse = await apiRequest("POST", "/api/auth/verify", { 
-        walletAddress, 
-        signature 
+      const verifyResponse = await fetch("/api/auth/verify", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "x-session-mode": "cookie" },
+        body: JSON.stringify({ walletAddress, signature }),
       });
+      if (!verifyResponse.ok) throw new Error("Signature verification failed");
       return verifyResponse.json();
     },
     onSuccess: (data) => {
       setUser(data.user);
-      if (data.sessionToken) {
-        setSessionToken(data.sessionToken);
-        localStorage.setItem(SESSION_TOKEN_KEY, data.sessionToken);
-        queryClient.invalidateQueries();
-      }
+      setHasSession(true);
+      queryClient.invalidateQueries();
     },
     onError: (error: Error) => {
       console.error("Login failed:", error);
@@ -79,7 +72,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "x-session-token": sessionToken || "",
         },
         body: JSON.stringify(updates),
       });
@@ -100,10 +92,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // 1. Wallet is connected
     // 2. We have an address
     // 3. No user is set yet
-    // 4. We don't already have a session token (prevents re-login on page refresh)
+    // 4. Cookie session restoration has finished
     // 5. Login is not already in progress
     // 6. Login mutation is not pending
-    const shouldLogin = isConnected && address && !user && !sessionToken && !isLoginInProgress && !loginMutation.isPending;
+    const shouldLogin = !isLoading && isConnected && address && !user && !hasSession && !isLoginInProgress && !loginMutation.isPending;
     
     if (shouldLogin) {
       setIsLoginInProgress(true);
@@ -112,37 +104,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setIsLoginInProgress(false);
         }
       });
-    } else if (!isConnected && user) {
-      // Wallet disconnected - clear session
-      setUser(null);
-      setSessionToken(null);
-      localStorage.removeItem(SESSION_TOKEN_KEY);
     }
-  }, [isConnected, address, user, sessionToken, isLoginInProgress, loginMutation.isPending]);
+  }, [isConnected, address, user, hasSession, isLoading, isLoginInProgress, loginMutation.isPending]);
 
   // Validate existing session on mount
   useEffect(() => {
-    if (sessionToken && !user) {
-      validateSession();
-    }
+    try { localStorage.removeItem("ape_im_session_token"); } catch { /* Storage may be disabled. */ }
+    validateSession().finally(() => setIsLoading(false));
   }, []);
 
   const validateSession = async () => {
-    if (!sessionToken) return;
-
     try {
-      const response = await fetch("/api/users/me", {
-        headers: {
-          "x-session-token": sessionToken,
-        },
-      });
+      const response = await fetch("/api/users/me", { credentials: "same-origin" });
 
       if (response.ok) {
         const userData = await response.json();
         setUser(userData);
+        setHasSession(true);
       } else {
-        setSessionToken(null);
-        localStorage.removeItem(SESSION_TOKEN_KEY);
+        setUser(null);
+        setHasSession(false);
       }
     } catch (error) {
       console.error("Session validation error:", error);
@@ -156,13 +137,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [address, loginMutation]);
 
   const logout = useCallback(async () => {
-    if (sessionToken) {
+    if (hasSession) {
       try {
         await fetch("/api/auth/logout", {
           method: "POST",
-          headers: {
-            "x-session-token": sessionToken,
-          },
+          credentials: "same-origin",
         });
       } catch {
         // Ignore errors during logout
@@ -171,10 +150,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     disconnect();
     setUser(null);
-    setSessionToken(null);
-    localStorage.removeItem(SESSION_TOKEN_KEY);
+    setHasSession(false);
     queryClient.clear();
-  }, [disconnect, sessionToken]);
+  }, [disconnect, hasSession]);
+
+  useEffect(() => {
+    if (wasConnected.current && !isConnected) void logout();
+    wasConnected.current = isConnected;
+  }, [isConnected, logout]);
 
   const updateUser = useCallback(async (updates: Partial<User>) => {
     return updateMutation.mutateAsync(updates);
@@ -182,17 +165,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refetchUser = useCallback(() => {
     validateSession();
-  }, [sessionToken]);
+  }, []);
 
   return (
     <AuthContext.Provider
       value={{
         user,
         isLoading: isLoading || loginMutation.isPending,
-        isAuthenticated: !!user && isConnected && !!sessionToken,
+        isAuthenticated: !!user && isConnected && hasSession,
         walletAddress: address,
         isConnected,
-        sessionToken,
+        hasSession,
         loginPending: loginMutation.isPending || isLoginInProgress,
         login,
         logout,

@@ -48,14 +48,12 @@ export function UserDirectoryModal({ isOpen, onClose }: UserDirectoryModalProps)
   } = useInfiniteQuery<DirectoryResponse>({
     queryKey: ["/api/users/directory", debouncedSearch],
     queryFn: async ({ pageParam }) => {
-      const sessionToken = localStorage.getItem("ape_im_session_token");
       const params = new URLSearchParams();
       if (debouncedSearch) params.set("q", debouncedSearch);
       if (pageParam) params.set("cursor", pageParam as string);
       params.set("limit", "50");
       
       const res = await fetch(`/api/users/directory?${params.toString()}`, {
-        headers: sessionToken ? { "x-session-token": sessionToken } : {},
         credentials: "include",
       });
       if (!res.ok) throw new Error("Failed to fetch directory");

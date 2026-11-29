@@ -28,9 +28,7 @@ export function UserSearchModal({ isOpen, onClose }: UserSearchModalProps) {
   const { data: searchResults = [], isLoading } = useQuery<User[]>({
     queryKey: ["/api/users/search", searchQuery],
     queryFn: async () => {
-      const sessionToken = localStorage.getItem("ape_im_session_token");
       const res = await fetch(`/api/users/search?q=${encodeURIComponent(searchQuery)}`, {
-        headers: sessionToken ? { "x-session-token": sessionToken } : {},
         credentials: "include",
       });
       if (!res.ok) throw new Error("Search failed");

@@ -27,7 +27,7 @@ interface TokenInfo {
 }
 
 export function TokenGatedChatModal({ isOpen, onClose, onCreated }: TokenGatedChatModalProps) {
-  const { user, sessionToken } = useAuth();
+  const { user } = useAuth();
   const { theme } = useTheme();
   const { toast } = useToast();
   const isDark = theme === "dark";
