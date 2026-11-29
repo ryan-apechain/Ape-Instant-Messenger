@@ -5,6 +5,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { storage } from "./storage";
+import { userProfileForRequester } from "./userProfile";
 import { 
   generateAuthChallenge, 
   verifyAuthSignature, 
@@ -286,11 +287,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     return res.json(user);
   });
 
-  app.get("/api/users/search", async (req, res) => {
+  app.get("/api/users/search", authMiddleware, async (req, res) => {
     try {
       const query = req.query.q as string || "";
       const users = await storage.searchUsers(query);
-      return res.json(users);
+      return res.json(users.map((user) => userProfileForRequester(user, req.authSession!.userId)));
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
@@ -327,13 +328,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.get("/api/users/:id", async (req, res) => {
+  app.get("/api/users/:id", authMiddleware, async (req, res) => {
     try {
       const user = await storage.getUser(req.params.id);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
-      return res.json(user);
+      return res.json(userProfileForRequester(user, req.authSession!.userId));
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }

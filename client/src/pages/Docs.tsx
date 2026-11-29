@@ -599,6 +599,7 @@ Response:
                   <CodeBlock
                     language="bash"
                     code={`GET /api/users/:userId
+Header: X-Session-Token: YOUR_SESSION_TOKEN
 
 Response:
 {
@@ -635,6 +636,7 @@ Response: Updated user object`}
                   <CodeBlock
                     language="bash"
                     code={`GET /api/users/search?q=crypto
+Header: X-Session-Token: YOUR_SESSION_TOKEN
 
 Response:
 [
