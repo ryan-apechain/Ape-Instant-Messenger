@@ -12,7 +12,16 @@ const ACL_POLICY_METADATA_KEY = "custom:aclPolicy";
 // - GROUP_MEMBER: the users who are members of a specific group;
 // - SUBSCRIBER: the users who are subscribers of a specific service / content
 //   creator.
-export enum ObjectAccessGroupType {}
+export enum ObjectAccessGroupType {
+  CONVERSATION = "conversation",
+}
+
+import { storage } from "../../storage";
+
+async function isConversationMember(userId: string, conversationId: string) {
+  const conversation = await storage.getConversationWithDetails(conversationId);
+  return !!conversation?.participants.some((p: { userId: string }) => p.userId === userId);
+}
 
 // The logic user group that can access the object.
 export interface ObjectAccessGroup {
@@ -86,6 +95,12 @@ function createObjectAccessGroup(
   group: ObjectAccessGroup,
 ): BaseObjectAccessGroup {
   switch (group.type) {
+    case ObjectAccessGroupType.CONVERSATION:
+      return new class extends BaseObjectAccessGroup {
+        hasMember(userId: string) {
+          return isConversationMember(userId, this.id);
+        }
+      }(group.type, group.id);
     // Implement the case for each type of access group to instantiate.
     //
     // For example:
@@ -157,6 +172,19 @@ export async function canAccessObject({
 
   // Access control requires the user id.
   if (!userId) {
+    return false;
+  }
+
+  // Conversation media remains membership-gated even for its uploader.
+  const conversationRules = aclPolicy.aclRules?.filter(
+    (rule) => rule.group.type === ObjectAccessGroupType.CONVERSATION,
+  );
+  if (conversationRules?.length) {
+    for (const rule of conversationRules) {
+      if (await isConversationMember(userId, rule.group.id)) {
+        return requestedPermission === ObjectPermission.READ || aclPolicy.owner === userId;
+      }
+    }
     return false;
   }
 

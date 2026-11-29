@@ -112,6 +112,8 @@ export interface IStorage {
 
   // Voice Messages
   getVoiceMessage(messageId: string): Promise<VoiceMessage | undefined>;
+  getLegacyObjectConversations(objectPath: string): Promise<string[]>;
+  isProfileImage(objectPath: string): Promise<boolean>;
   createVoiceMessage(voiceMsg: InsertVoiceMessage): Promise<VoiceMessage>;
   updateVoiceMessageTranscription(id: string, transcription: string): Promise<VoiceMessage | undefined>;
   updateVoiceMessageMessageId(id: string, messageId: string): Promise<VoiceMessage | undefined>;
@@ -523,6 +525,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createMessage(message: InsertMessage): Promise<Message> {
+    const { authorizeMessageAttachments } = await import("./replit_integrations/object_storage/messageAttachments");
+    await authorizeMessageAttachments(message);
     const [msg] = await db.insert(messages).values(message).returning();
 
     // Update conversation's lastMessageAt
@@ -722,6 +726,27 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Voice Messages
+  async isProfileImage(objectPath: string): Promise<boolean> {
+    const [profile] = await db.select({ id: users.id }).from(users)
+      .where(eq(users.profilePicture, objectPath)).limit(1);
+    return !!profile;
+  }
+
+  async getLegacyObjectConversations(objectPath: string): Promise<string[]> {
+    // Only persisted message references grant access to older uploads that
+    // predate ACL metadata. An object path alone never grants access.
+    const voiceRefs = await db.select({ conversationId: messages.conversationId })
+      .from(voiceMessages).innerJoin(messages, eq(messages.id, voiceMessages.messageId))
+      .where(and(eq(voiceMessages.audioUrl, objectPath),
+        or(isNull(messages.ephemeralExpiresAt), sql`${messages.ephemeralExpiresAt} > NOW()`)));
+    const imageRefs = await db.select({ conversationId: messages.conversationId })
+      .from(messages).where(and(
+        sql`position(${`[img:${objectPath}]`} in ${messages.content}) > 0`,
+        or(isNull(messages.ephemeralExpiresAt), sql`${messages.ephemeralExpiresAt} > NOW()`),
+      ));
+    return Array.from(new Set([...voiceRefs, ...imageRefs].map((row) => row.conversationId)));
+  }
+
   async getVoiceMessage(messageId: string): Promise<VoiceMessage | undefined> {
     const [vm] = await db.select().from(voiceMessages).where(eq(voiceMessages.messageId, messageId));
     return vm;

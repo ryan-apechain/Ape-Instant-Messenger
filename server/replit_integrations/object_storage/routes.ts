@@ -1,86 +1,84 @@
-import type { Express } from "express";
+import express, { type Express, type RequestHandler } from "express";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { ObjectPermission } from "./objectAcl";
+import { MAX_UPLOAD_BYTES, validUploadMetadata, matchesUploadType } from "./uploadPolicy";
 
-/**
- * Register object storage routes for file uploads.
- *
- * This provides example routes for the presigned URL upload flow:
- * 1. POST /api/uploads/request-url - Get a presigned URL for uploading
- * 2. The client then uploads directly to the presigned URL
- *
- * IMPORTANT: These are example routes. Customize based on your use case:
- * - Add authentication middleware for protected uploads
- * - Add file metadata storage (save to database after upload)
- * - Add ACL policies for access control
- */
-export function registerObjectStorageRoutes(app: Express): void {
-  const objectStorageService = new ObjectStorageService();
+export function registerObjectStorageRoutes(app: Express, authMiddleware: RequestHandler): void {
+  const service = new ObjectStorageService();
 
-  /**
-   * Request a presigned URL for file upload.
-   *
-   * Request body (JSON):
-   * {
-   *   "name": "filename.jpg",
-   *   "size": 12345,
-   *   "contentType": "image/jpeg"
-   * }
-   *
-   * Response:
-   * {
-   *   "uploadURL": "https://storage.googleapis.com/...",
-   *   "objectPath": "/objects/uploads/uuid"
-   * }
-   *
-   * IMPORTANT: The client should NOT send the file to this endpoint.
-   * Send JSON metadata only, then upload the file directly to uploadURL.
-   */
-  app.post("/api/uploads/request-url", async (req, res) => {
+  app.post("/api/uploads/request-url", authMiddleware, async (req, res) => {
+    const { name, size, contentType } = req.body;
+    if (typeof name !== "string" || !name.trim() || name.length > 255 ||
+      !validUploadMetadata(size, contentType)) {
+      return res.status(400).json({ error: "A filename, supported image/audio type and size from 1 byte to 10 MiB are required" });
+    }
     try {
-      const { name, size, contentType } = req.body;
-
-      if (!name) {
-        return res.status(400).json({
-          error: "Missing required field: name",
-        });
-      }
-
-      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
-
-      // Extract object path from the presigned URL for later reference
-      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
-
-      res.json({
-        uploadURL,
-        objectPath,
-        // Echo back the metadata for client convenience
+      const uploadURL = await service.getObjectEntityUploadURL({
+        userId: req.authSession!.userId, size, contentType,
+      });
+      return res.json({
+        uploadURL, objectPath: service.normalizeObjectEntityPath(uploadURL),
         metadata: { name, size, contentType },
       });
     } catch (error) {
-      console.error("Error generating upload URL:", error);
-      res.status(500).json({ error: "Failed to generate upload URL" });
+      console.error("Error preparing upload:", error);
+      return res.status(500).json({ error: "Failed to prepare upload" });
     }
   });
 
-  /**
-   * Serve uploaded objects.
-   *
-   * GET /objects/:objectPath(*)
-   *
-   * This serves files from object storage. For public files, no auth needed.
-   * For protected files, add authentication middleware and ACL checks.
-   */
-  app.get("/objects/:objectPath(*)", async (req, res) => {
-    try {
-      const objectFile = await objectStorageService.getObjectEntityFile(req.path);
-      await objectStorageService.downloadObject(objectFile, res);
-    } catch (error) {
-      console.error("Error serving object:", error);
-      if (error instanceof ObjectNotFoundError) {
-        return res.status(404).json({ error: "Object not found" });
+  // Unlike a bearer signed URL, this endpoint enforces identity and actual bytes.
+  app.put("/api/uploads/:id", authMiddleware,
+    express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }),
+    async (req, res) => {
+      if (!/^[0-9a-f-]{36}$/.test(req.params.id)) return res.sendStatus(404);
+      try {
+        const file = await service.getObjectEntityFile(`/objects/uploads/${req.params.id}`);
+        if (!await service.canAccessObjectEntity({
+          userId: req.authSession!.userId, objectFile: file, requestedPermission: ObjectPermission.WRITE,
+        })) return res.sendStatus(403);
+        const [metadata] = await file.getMetadata();
+        const custom = metadata.metadata || {};
+        if (custom.uploadComplete !== "false" || Number(custom.uploadExpires) <= Date.now()) {
+          return res.status(409).json({ error: "Upload expired or already completed" });
+        }
+        const type = req.get("Content-Type") || "";
+        if (!Buffer.isBuffer(req.body) || req.body.length !== Number(custom.uploadSize) ||
+          !validUploadMetadata(req.body.length, type) || type !== metadata.contentType ||
+          !matchesUploadType(req.body, type)) {
+          return res.status(400).json({ error: "File size or content type does not match the upload" });
+        }
+        await file.save(req.body, {
+          resumable: false,
+          preconditionOpts: { ifGenerationMatch: Number(metadata.generation) },
+          metadata: {
+            contentType: type,
+            cacheControl: "private, no-store",
+            metadata: { ...custom, uploadComplete: "true" },
+          },
+        });
+        return res.sendStatus(204);
+      } catch (error: any) {
+        if (error instanceof ObjectNotFoundError) return res.sendStatus(404);
+        if (error.code === 412) return res.sendStatus(409);
+        console.error("Error uploading object:", error);
+        return res.status(500).json({ error: "Failed to upload object" });
       }
+    });
+
+  app.get("/objects/:objectPath(*)", authMiddleware, async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const file = await service.getObjectEntityFile(req.path);
+      if (!await service.canAccessObjectEntity({
+        userId: req.authSession!.userId, objectFile: file, requestedPermission: ObjectPermission.READ,
+      })) return res.status(403).json({ error: "Access denied" });
+      const [metadata] = await file.getMetadata();
+      if (metadata.metadata?.uploadComplete === "false") return res.sendStatus(404);
+      await service.downloadObject(file, res);
+    } catch (error) {
+      if (error instanceof ObjectNotFoundError) return res.status(404).json({ error: "Object not found" });
+      console.error("Error serving object:", error);
       return res.status(500).json({ error: "Failed to serve object" });
     }
   });
 }
-

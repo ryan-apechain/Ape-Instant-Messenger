@@ -7,7 +7,10 @@ import {
   canAccessObject,
   getObjectAclPolicy,
   setObjectAclPolicy,
+  ObjectAccessGroupType,
 } from "./objectAcl";
+import { validUploadMetadata } from "./uploadPolicy";
+import { storage } from "../../storage";
 
 const REPLIT_SIDECAR_ENDPOINT = "http://127.0.0.1:1106";
 
@@ -95,20 +98,17 @@ export class ObjectStorageService {
   }
 
   // Downloads an object to the response.
-  async downloadObject(file: File, res: Response, cacheTtlSec: number = 3600) {
+  async downloadObject(file: File, res: Response) {
     try {
       // Get file metadata
       const [metadata] = await file.getMetadata();
-      // Get the ACL policy for the object.
-      const aclPolicy = await getObjectAclPolicy(file);
-      const isPublic = aclPolicy?.visibility === "public";
       // Set appropriate headers
       res.set({
         "Content-Type": metadata.contentType || "application/octet-stream",
         "Content-Length": metadata.size,
-        "Cache-Control": `${
-          isPublic ? "public" : "private"
-        }, max-age=${cacheTtlSec}`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
       });
 
       // Stream the file to the response
@@ -131,7 +131,12 @@ export class ObjectStorageService {
   }
 
   // Gets the upload URL for an object entity.
-  async getObjectEntityUploadURL(): Promise<string> {
+  async getObjectEntityUploadURL(options: {
+    userId: string; size: number; contentType: string; conversationId?: string;
+  }): Promise<string> {
+    if (!options.userId || !validUploadMetadata(options.size, options.contentType)) {
+      throw new Error("Invalid upload metadata");
+    }
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
       throw new Error(
@@ -145,13 +150,29 @@ export class ObjectStorageService {
 
     const { bucketName, objectName } = parseObjectPath(fullPath);
 
-    // Sign URL for PUT method with TTL
-    return signObjectURL({
-      bucketName,
-      objectName,
-      method: "PUT",
-      ttlSec: 900,
+    // Persist ownership before returning an upload URL. Uploads go through the
+    // server so both actual byte length and content type can be enforced.
+    await objectStorageClient.bucket(bucketName).file(objectName).save(Buffer.alloc(0), {
+      resumable: false,
+      preconditionOpts: { ifGenerationMatch: 0 },
+      metadata: {
+        contentType: options.contentType,
+        metadata: {
+          "custom:aclPolicy": JSON.stringify({
+            owner: options.userId,
+            visibility: "private",
+            aclRules: options.conversationId ? [{
+              group: { type: ObjectAccessGroupType.CONVERSATION, id: options.conversationId },
+              permission: ObjectPermission.READ,
+            }] : [],
+          }),
+          uploadSize: String(options.size),
+          uploadExpires: String(Date.now() + 15 * 60 * 1000),
+          uploadComplete: "false",
+        },
+      },
     });
+    return `/api/uploads/${objectId}`;
   }
 
   // Gets the object entity file from the object path.
@@ -184,6 +205,9 @@ export class ObjectStorageService {
   normalizeObjectEntityPath(
     rawPath: string,
   ): string {
+    if (/^\/api\/uploads\/[0-9a-f-]+$/.test(rawPath)) {
+      return rawPath.replace("/api/uploads/", "/objects/uploads/");
+    }
     if (!rawPath.startsWith("https://storage.googleapis.com/")) {
       return rawPath;
     }
@@ -221,6 +245,45 @@ export class ObjectStorageService {
     return normalizedPath;
   }
 
+  async bindToConversation(objectPath: string, userId: string, conversationId: string): Promise<boolean> {
+    const file = await this.getObjectEntityFile(objectPath);
+    const [metadata] = await file.getMetadata();
+    const policy = await getObjectAclPolicy(file);
+    if (!policy || policy.visibility !== "private" || policy.owner !== userId ||
+      metadata.metadata?.uploadComplete !== "true") return false;
+    const rules = policy.aclRules || [];
+    if (rules.some((rule) => rule.group.type !== ObjectAccessGroupType.CONVERSATION ||
+      rule.group.id !== conversationId)) return false;
+    const boundPolicy: ObjectAclPolicy = {
+      owner: userId, visibility: "private",
+      aclRules: [{
+        group: { type: ObjectAccessGroupType.CONVERSATION, id: conversationId },
+        permission: ObjectPermission.READ,
+      }],
+    };
+    await file.setMetadata({
+      metadata: { ...metadata.metadata, "custom:aclPolicy": JSON.stringify(boundPolicy) },
+    }, { ifMetagenerationMatch: Number(metadata.metageneration) });
+    return true;
+  }
+
+  // A profile image is intentionally shared with signed-in users, unlike
+  // conversation media. Never allow a private chat attachment to be published.
+  async publishProfileImage(objectPath: string, userId: string): Promise<boolean> {
+    const file = await this.getObjectEntityFile(objectPath);
+    const [metadata] = await file.getMetadata();
+    const policy = await getObjectAclPolicy(file);
+    if (!policy || policy.owner !== userId || policy.aclRules?.length ||
+      metadata.metadata?.uploadComplete !== "true" || !metadata.contentType?.startsWith("image/")) return false;
+    await file.setMetadata({
+      metadata: {
+        ...metadata.metadata,
+        "custom:aclPolicy": JSON.stringify({ owner: userId, visibility: "public" }),
+      },
+    }, { ifMetagenerationMatch: Number(metadata.metageneration) });
+    return true;
+  }
+
   // Checks if the user can access the object entity.
   async canAccessObjectEntity({
     userId,
@@ -231,14 +294,35 @@ export class ObjectStorageService {
     objectFile: File;
     requestedPermission?: ObjectPermission;
   }): Promise<boolean> {
-    return canAccessObject({
+    const permission = requestedPermission ?? ObjectPermission.READ;
+    const allowed = await canAccessObject({
       userId,
       objectFile,
-      requestedPermission: requestedPermission ?? ObjectPermission.READ,
+      requestedPermission: permission,
     });
+    if (allowed || !userId || permission !== ObjectPermission.READ) return allowed;
+    if (await getObjectAclPolicy(objectFile)) return false;
+
+    // Preserve access to pre-ACL messages without treating all legacy objects
+    // as public, and without assigning ownership based on a caller's claim.
+    const objectPath = this.normalizeObjectEntityPath(
+      `https://storage.googleapis.com/${objectFile.bucket.name}/${objectFile.name}`,
+    );
+    if (!/^\/objects\/uploads\/[0-9a-f-]{36}$/.test(objectPath)) return false;
+    const conversations = await storage.getLegacyObjectConversations(objectPath);
+    for (const conversationId of conversations) {
+      const conversation = await storage.getConversationWithDetails(conversationId);
+      if (conversation?.participants.some((p: { userId: string }) => p.userId === userId)) return true;
+    }
+    // Existing profile images were deliberately shared too. A private message
+    // reference takes precedence, so using its path as an avatar cannot publish it.
+    if (conversations.length === 0) {
+      const [metadata] = await objectFile.getMetadata();
+      return !!metadata.contentType?.startsWith("image/") && await storage.isProfileImage(objectPath);
+    }
+    return false;
   }
 }
-
 function parseObjectPath(path: string): {
   bucketName: string;
   objectName: string;
@@ -259,42 +343,3 @@ function parseObjectPath(path: string): {
     objectName,
   };
 }
-
-async function signObjectURL({
-  bucketName,
-  objectName,
-  method,
-  ttlSec,
-}: {
-  bucketName: string;
-  objectName: string;
-  method: "GET" | "PUT" | "DELETE" | "HEAD";
-  ttlSec: number;
-}): Promise<string> {
-  const request = {
-    bucket_name: bucketName,
-    object_name: objectName,
-    method,
-    expires_at: new Date(Date.now() + ttlSec * 1000).toISOString(),
-  };
-  const response = await fetch(
-    `${REPLIT_SIDECAR_ENDPOINT}/object-storage/signed-object-url`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request),
-    }
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Failed to sign object URL, errorcode: ${response.status}, ` +
-        `make sure you're running on Replit`
-    );
-  }
-
-  const { signed_url: signedURL } = await response.json();
-  return signedURL;
-}
-

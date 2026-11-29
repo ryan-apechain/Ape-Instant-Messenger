@@ -23,6 +23,8 @@ import { tipRequestSchema, verifyNativeTip, TipVerificationError } from "./tipVe
 import type { Address } from "viem";
 
 import { updateProfileSchema, toPublicUser } from "@shared/userProfile";
+import { validUploadMetadata } from "./replit_integrations/object_storage/uploadPolicy";
+import { AttachmentAccessError } from "./replit_integrations/object_storage/messageAttachments";
 
 // Store connected clients for real-time messaging
 const clients = new Map<string, { ws: WebSocket; session: AuthSession }>();
@@ -150,6 +152,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           }
         }
       } catch (error) {
+        if (error instanceof AttachmentAccessError) {
+          ws.send(JSON.stringify({ type: "error", error: error.message }));
+          return;
+        }
         console.error("WebSocket message error");
       }
     });
@@ -163,7 +169,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // Register object storage routes for file uploads
-  registerObjectStorageRoutes(app);
+  registerObjectStorageRoutes(app, authMiddleware);
 
   // Legacy login endpoint - redirects to secure flow
   // This endpoint is deprecated; use /api/auth/challenge + /api/auth/verify
@@ -368,6 +374,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const updates = updateProfileSchema.safeParse(req.body);
       if (!updates.success) {
         return res.status(400).json({ error: "Invalid profile update" });
+      }
+      const profilePicture = updates.data.profilePicture;
+      if (typeof profilePicture === "string" && profilePicture.startsWith("/objects/")) {
+        const currentUser = await storage.getUser(req.authSession!.userId);
+        if (profilePicture !== currentUser?.profilePicture &&
+          !await new ObjectStorageService().publishProfileImage(profilePicture, req.authSession!.userId)) {
+          return res.status(403).json({ error: "Profile image access denied" });
+        }
       }
       const user = await storage.updateUserProfile(req.params.id, updates.data);
       if (!user) {
@@ -846,6 +860,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       return res.json({ ...message, sender: user });
     } catch (error: any) {
+      if (error instanceof AttachmentAccessError) {
+        return res.status(403).json({ error: error.message });
+      }
       return res.status(500).json({ error: error.message });
     }
   });
@@ -1277,10 +1294,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/voice-messages/request-url", authMiddleware, async (req, res) => {
     try {
-      const { conversationId, duration } = req.body;
+      const { conversationId, duration, size, contentType } = req.body;
       
       if (!conversationId) {
         return res.status(400).json({ error: "Conversation ID is required" });
+      }
+      if (!validUploadMetadata(size, contentType) || !contentType.startsWith("audio/")) {
+        return res.status(400).json({ error: "A supported audio type and size from 1 byte to 10 MiB are required" });
       }
 
       const isMember = await isConversationMember(req.authSession!.userId, conversationId);
@@ -1288,7 +1308,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
 
-      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL({
+        userId: req.authSession!.userId, size, contentType, conversationId,
+      });
       const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
 
       return res.json({
@@ -1316,6 +1338,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
 
+      if (typeof audioUrl !== "string" || !/^\/objects\/uploads\/[0-9a-f-]{36}$/.test(audioUrl) ||
+        !await objectStorageService.bindToConversation(audioUrl, req.authSession!.userId, conversationId)) {
+        return res.status(403).json({ error: "Audio upload access denied" });
+      }
+      const audioFile = await objectStorageService.getObjectEntityFile(audioUrl);
+      const [audioMetadata] = await audioFile.getMetadata();
+      if (!audioMetadata.contentType?.startsWith("audio/")) {
+        return res.status(400).json({ error: "An audio upload is required" });
+      }
+
       // Create the message first
       const message = await storage.createMessage({
         conversationId,
@@ -1328,7 +1360,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const voiceMessage = await storage.createVoiceMessage({
         messageId: message.id,
         audioUrl,
-        duration: duration || 0,
+        durationMs: typeof duration === "number" && Number.isFinite(duration) && duration >= 0 ? Math.round(duration * 1000) : 0,
       });
 
       // Get sender info for broadcast

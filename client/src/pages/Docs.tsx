@@ -1014,7 +1014,7 @@ Header: X-Session-Token: YOUR_SESSION_TOKEN`}
 
                   <h2 className="text-lg font-bold mb-3">Request Upload URL</h2>
                   <p className="text-sm text-muted-foreground mb-4">
-                    Get a signed URL for uploading voice audio:
+                    Request an authenticated upload URL. Audio is limited to 10 MiB:
                   </p>
 
                   <CodeBlock
@@ -1026,14 +1026,22 @@ Request:
 {
   "conversationId": "conv-uuid",
   "duration": 15.5, // in seconds
-  "mimeType": "audio/webm"
+  "size": 12345,
+  "contentType": "audio/webm"
 }
 
 Response:
 {
-  "uploadUrl": "https://storage.../signed-url",
-  "objectKey": "voice/conv-uuid/msg-uuid.webm"
-}`}
+  "uploadURL": "/api/uploads/upload-uuid",
+  "objectPath": "/objects/uploads/upload-uuid"
+}
+
+PUT the audio bytes to uploadURL with X-Session-Token
+and Content-Type matching the request. The URL expires
+after 15 minutes and accepts one upload only.
+
+GET objectPath also requires X-Session-Token and
+current conversation membership.`}
                   />
 
                   <h2 className="text-lg font-bold mb-3 mt-6">Create Voice Message</h2>
@@ -1049,12 +1057,11 @@ Header: X-Session-Token: YOUR_SESSION_TOKEN
 Request:
 {
   "conversationId": "conv-uuid",
-  "objectKey": "voice/conv-uuid/msg-uuid.webm",
-  "duration": 15.5,
-  "waveform": [0.1, 0.3, 0.8, 0.5, ...] // normalized amplitudes
+  "audioUrl": "/objects/uploads/upload-uuid",
+  "duration": 15.5
 }
 
-Response: Message object with voiceUrl`}
+Response: Message object with voiceMessage.audioUrl`}
                   />
                 </div>
               </RetroWindow>

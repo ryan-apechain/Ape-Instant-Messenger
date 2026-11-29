@@ -64,6 +64,7 @@ export function useUpload(options: UseUploadOptions = {}) {
     async (file: File): Promise<UploadResponse> => {
       const response = await fetch("/api/uploads/request-url", {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
         },
@@ -91,6 +92,7 @@ export function useUpload(options: UseUploadOptions = {}) {
     async (file: File, uploadURL: string): Promise<void> => {
       const response = await fetch(uploadURL, {
         method: "PUT",
+        credentials: "same-origin",
         body: file,
         headers: {
           "Content-Type": file.type || "application/octet-stream",
@@ -164,6 +166,7 @@ export function useUpload(options: UseUploadOptions = {}) {
       // Use the actual file properties to request a per-file presigned URL
       const response = await fetch("/api/uploads/request-url", {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
         },
@@ -182,7 +185,9 @@ export function useUpload(options: UseUploadOptions = {}) {
       return {
         method: "PUT",
         url: data.uploadURL,
-        headers: { "Content-Type": file.type || "application/octet-stream" },
+        headers: {
+          "Content-Type": file.type || "application/octet-stream",
+        },
       };
     },
     []

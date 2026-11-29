@@ -141,7 +141,7 @@ test("normal profile edits remain supported without client-owned completion flag
   const updates = {
     username: "Updated", email: "new@example.test", xUsername: "handle",
     telegramUsername: "handle", awayMessage: "Away", status: "away",
-    profilePicture: "/objects/avatar", nftPfpContract: null, nftPfpTokenId: null,
+    profilePicture: "https://example.invalid/avatar.png", nftPfpContract: null, nftPfpTokenId: null,
     readReceiptsEnabled: false,
   };
   assert.equal((await request("/api/users/member", "PATCH", updates)).status, 200);

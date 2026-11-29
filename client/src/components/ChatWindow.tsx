@@ -19,6 +19,7 @@ import { format } from "date-fns";
 import data from "@emoji-mart/data";
 import { FeelsPicker, type Feel } from "@/components/FeelsPicker";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
+import { PrivateImage, PrivateAudio } from "@/components/PrivateMedia";
 
 // Lazy load emoji picker to avoid "Invalid hook call" issues
 const Picker = lazy(() => import("@emoji-mart/react"));
@@ -696,6 +697,8 @@ export function ChatWindow({
       const urlRes = await apiRequest("POST", "/api/voice-messages/request-url", {
         conversationId: convId,
         duration: params.duration,
+        size: params.audioBlob.size,
+        contentType: "audio/webm",
       });
       if (!urlRes.ok) {
         throw new Error("Failed to get upload URL");
@@ -705,6 +708,7 @@ export function ChatWindow({
       // Step 2: Upload audio to object storage
       const uploadRes = await fetch(uploadURL, {
         method: "PUT",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "audio/webm",
         },
@@ -865,13 +869,12 @@ export function ChatWindow({
       if (segment.startsWith("__IMG__")) {
         const url = segment.replace("__IMG__", "").replace("__ENDIMG__", "");
         parts.push(
-          <img 
+          <PrivateImage
             key={i} 
             src={url} 
             alt="Attached image" 
             className="max-w-full h-auto rounded mt-1 cursor-pointer"
             style={{ maxHeight: "200px" }}
-            onClick={() => window.open(url, "_blank")}
           />
         );
       } else if (segment.match(/^https:\/\/media\d?\.giphy\.com\//)) {
@@ -980,6 +983,7 @@ export function ChatWindow({
       const uploadRes = await fetch(uploadURL, {
         method: "PUT",
         body: file,
+        credentials: "same-origin",
         headers: { "Content-Type": file.type },
       });
 
@@ -1393,8 +1397,9 @@ export function ChatWindow({
                                   audio.pause();
                                   setPlayingVoiceId(null);
                                 } else {
-                                  audio.play();
-                                  setPlayingVoiceId(msg.id);
+                                  void audio.play().then(() => setPlayingVoiceId(msg.id)).catch(() => {
+                                    toast({ title: "Audio unavailable", description: "The recording could not be loaded.", variant: "destructive" });
+                                  });
                                 }
                               }
                             }}
@@ -1412,7 +1417,7 @@ export function ChatWindow({
                               {Math.floor((msg.voiceMessage.durationMs || 0) / 60000)}:{(Math.floor((msg.voiceMessage.durationMs || 0) / 1000) % 60).toString().padStart(2, '0')}
                             </span>
                           </div>
-                          <audio
+                          <PrivateAudio
                             id={`audio-${msg.id}`}
                             src={msg.voiceMessage.audioUrl}
                             onEnded={() => setPlayingVoiceId(null)}
