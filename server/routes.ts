@@ -5,14 +5,13 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { storage } from "./storage";
-import { userProfileForRequester } from "./userProfile";
 import { 
-  generateAuthChallenge, 
-  verifyAuthSignature, 
-  createSession, 
-  getSession, 
+  generateAuthChallenge,
+  verifyAuthSignature,
+  createSession,
+  getSession,
   invalidateSession,
-  type AuthSession 
+  type AuthSession,
 } from "./auth";
 import { registerObjectStorageRoutes, ObjectStorageService } from "./replit_integrations/object_storage";
 import { getUserFeels, getAllAvailableFeels, FEELS_CONTRACT_ADDRESS } from "./feels";
@@ -20,9 +19,10 @@ import { verifyTokenAccess, getTokenInfo, generateInviteCode, type TokenStandard
 import { insertUserSchema, insertMessageSchema, insertFriendSchema, insertConversationSchema, insertTipSchema } from "@shared/schema";
 import { z } from "zod";
 import { cookieSessionToken, requestSessionToken, setSessionCookie, clearSessionCookie, isSameOrigin, protectCookieRequests } from "./sessionTransport";
-import { profileUpdateSchema } from "./profileValidation";
 import { tipRequestSchema, verifyNativeTip, TipVerificationError } from "./tipVerification";
 import type { Address } from "viem";
+
+import { updateProfileSchema, toPublicUser } from "@shared/userProfile";
 
 // Store connected clients for real-time messaging
 const clients = new Map<string, { ws: WebSocket; session: AuthSession }>();
@@ -264,24 +264,27 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  // Sync linked wallets from Glyph SDK
+  // Client-reported SDK wallets are not proof of ownership. Until there is a
+  // server-verified linking flow, do not accept new linked-wallet claims.
   app.post("/api/auth/sync-linked-wallets", authMiddleware, async (req, res) => {
     try {
-      const { linkedWallets } = req.body;
-      
-      if (!Array.isArray(linkedWallets)) {
-        return res.status(400).json({ error: "linkedWallets must be an array" });
+      const parsed = z.object({
+        linkedWallets: z.array(z.string().regex(/^0x[a-fA-F0-9]{40}$/)).max(100),
+      }).strict().safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid linked wallets" });
       }
-      
-      // Validate each wallet address format
-      const validWallets = linkedWallets.filter(
-        (w: any) => typeof w === "string" && /^0x[a-fA-F0-9]{40}$/.test(w)
-      );
-      
-      // Update user's linked wallets
+      if (parsed.data.linkedWallets.length > 0) {
+        return res.status(403).json({
+          error: "Linked wallets require server-verified proof of ownership and are not supported",
+        });
+      }
+
+      // Still allow users to clear old, unverified claims.
       const user = await storage.updateUser(req.authSession!.userId, {
-        linkedWallets: validWallets.length > 0 ? validWallets : null,
+        linkedWallets: null,
       });
+      if (!user) return res.status(404).json({ error: "User not found" });
       
       return res.json({ 
         success: true, 
@@ -304,9 +307,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.get("/api/users/search", authMiddleware, async (req, res) => {
     try {
-      const query = req.query.q as string || "";
+      const query = typeof req.query.q === "string" ? req.query.q : "";
       const users = await storage.searchUsers(query);
-      return res.json(users.map((user) => userProfileForRequester(user, req.authSession!.userId)));
+      return res.json(users.map(toPublicUser));
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
@@ -345,11 +348,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.get("/api/users/:id", authMiddleware, async (req, res) => {
     try {
-      const user = await storage.getUser(req.params.id);
+      const user = await storage.getPublicUser(req.params.id);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
-      return res.json(userProfileForRequester(user, req.authSession!.userId));
+      return res.json(toPublicUser(user));
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
@@ -362,17 +365,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not authorized to update this user" });
       }
 
-      const parsed = profileUpdateSchema.safeParse(req.body);
-      if (!parsed.success) {
+      const updates = updateProfileSchema.safeParse(req.body);
+      if (!updates.success) {
         return res.status(400).json({ error: "Invalid profile update" });
       }
-      const current = await storage.getUser(req.params.id);
-      if (!current) return res.status(404).json({ error: "User not found" });
-      const updates = parsed.data;
-      const user = await storage.updateUser(req.params.id, {
-        ...updates,
-        isProfileComplete: !!(updates.username ?? current.username)?.trim(),
-      });
+      const user = await storage.updateUserProfile(req.params.id, updates.data);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
@@ -1519,6 +1516,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.get("/api/messages/:messageId/poll", authMiddleware, async (req, res) => {
     try {
+      const message = await storage.getMessage(req.params.messageId);
+      if (!message) return res.status(404).json({ error: "Poll not found" });
+      if (!await isConversationMember(req.authSession!.userId, message.conversationId)) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
       const poll = await storage.getPollWithDetails(req.params.messageId, req.authSession!.userId);
       if (!poll) {
         return res.status(404).json({ error: "Poll not found" });
@@ -1531,6 +1533,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/polls/:optionId/vote", authMiddleware, async (req, res) => {
     try {
+      const message = await storage.getPollMessageByOption(req.params.optionId);
+      if (!message) return res.status(404).json({ error: "Poll option not found" });
+      if (!await isConversationMember(req.authSession!.userId, message.conversationId)) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
       const vote = await storage.votePoll(req.params.optionId, req.authSession!.userId);
       return res.json(vote);
     } catch (error: any) {
@@ -1540,6 +1547,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.delete("/api/polls/:optionId/vote", authMiddleware, async (req, res) => {
     try {
+      const message = await storage.getPollMessageByOption(req.params.optionId);
+      if (!message) return res.status(404).json({ error: "Poll option not found" });
+      if (!await isConversationMember(req.authSession!.userId, message.conversationId)) {
+        return res.status(403).json({ error: "Not a member of this conversation" });
+      }
       await storage.removeVote(req.params.optionId, req.authSession!.userId);
       return res.json({ success: true });
     } catch (error: any) {
@@ -1547,7 +1559,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  // ==================== Token-Gated Chat Routes ====================
+  // Token-Gated Chat Routes
 
   // Create a token-gated group chat
   app.post("/api/conversations/token-gated", authMiddleware, async (req, res) => {
@@ -1567,13 +1579,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(401).json({ error: "User not found" });
       }
 
-      // Verify creator owns the required token (check linked wallets too)
+      // Only the authenticated primary wallet is trusted for token ownership.
       const verification = await verifyTokenAccess(user.walletAddress, {
         contractAddress,
         tokenStandard: tokenStandard as TokenStandard,
         tokenId,
         minBalance: minBalance || "1",
-      }, user.linkedWallets);
+      });
 
       if (!verification.hasAccess) {
         return res.status(403).json({ 
@@ -1695,13 +1707,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.json(withDetails);
       }
 
-      // Verify token ownership (check linked wallets too)
+      // Only the authenticated primary wallet is trusted for token ownership.
       const verification = await verifyTokenAccess(user.walletAddress, {
         contractAddress: tokenGate.contractAddress,
         tokenStandard: tokenGate.tokenStandard as TokenStandard,
         tokenId: tokenGate.tokenId || undefined,
         minBalance: tokenGate.minBalance,
-      }, user.linkedWallets);
+      });
 
       if (!verification.hasAccess) {
         return res.status(403).json({ 
@@ -1762,7 +1774,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         tokenStandard: tokenGate.tokenStandard as TokenStandard,
         tokenId: tokenGate.tokenId || undefined,
         minBalance: tokenGate.minBalance,
-      }, user.linkedWallets);
+      });
 
       if (verification.hasAccess) {
         await storage.updateParticipantValidation(conversation.id, user.id);
@@ -1827,7 +1839,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
             tokenStandard: tokenGate.tokenStandard as TokenStandard,
             tokenId: tokenGate.tokenId || undefined,
             minBalance: tokenGate.minBalance,
-          }, user.linkedWallets);
+          });
 
           if (!verification.hasAccess) {
             await storage.removeConversationParticipant(conv.id, user.id);

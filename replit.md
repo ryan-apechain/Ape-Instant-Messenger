@@ -50,7 +50,7 @@ Ape Instant Messenger is a nostalgic AOL Instant Messenger-style chat applicatio
 8. **Token-Gated Chats** - Create group chats requiring ERC20/721/1155 token ownership
    - Shareable invite links with token requirement verification
    - On-chain ownership verification via ApeChain RPC
-   - **Linked wallet support via Glyph** - checks all linked wallets for token ownership
+   - Token ownership checks use only the authenticated primary wallet; client-reported linked wallets are not trusted
    - Background validation every 5 minutes with automatic revocation
    - Real-time WebSocket notifications when access is revoked
 9. **NFT Profile Pictures** - Use NFTs from linked wallets as profile pictures

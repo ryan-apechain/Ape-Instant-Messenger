@@ -1,5 +1,6 @@
 import { eq, or, and, ilike, desc, sql, inArray, lt, ne, asc, count, isNull } from "drizzle-orm";
 import { db } from "./db";
+import { updateProfileSchema, type ProfileUpdate, type PublicUser } from "@shared/userProfile";
 import {
   users,
   friends,
@@ -54,11 +55,13 @@ import {
 export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
+  getPublicUser(id: string): Promise<PublicUser | undefined>;
   getUserByWallet(walletAddress: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, updates: Partial<User>): Promise<User | undefined>;
-  searchUsers(query: string): Promise<User[]>;
+  updateUserProfile(id: string, updates: ProfileUpdate): Promise<User | undefined>;
+  searchUsers(query: string): Promise<PublicUser[]>;
 
   // Friends
   getFriends(userId: string): Promise<{ friends: (Friend & { friend: User })[]; categories: FriendCategory[] }>;
@@ -115,6 +118,7 @@ export interface IStorage {
 
   // Polls
   getPoll(messageId: string): Promise<Poll | undefined>;
+  getPollMessageByOption(optionId: string): Promise<Message | undefined>;
   getPollWithDetails(messageId: string, userId?: string): Promise<any>;
   createPoll(poll: InsertPoll, options: string[]): Promise<Poll>;
   votePoll(optionId: string, userId: string): Promise<PollVote>;
@@ -174,6 +178,14 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
+  async getPublicUser(id: string): Promise<PublicUser | undefined> {
+    const [user] = await db.select({
+      id: users.id, username: users.username,
+      profilePicture: users.profilePicture, status: users.status,
+    }).from(users).where(eq(users.id, id));
+    return user;
+  }
+
   async getUserByWallet(walletAddress: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.walletAddress, walletAddress));
     return user;
@@ -194,9 +206,23 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async searchUsers(query: string): Promise<User[]> {
+  async updateUserProfile(id: string, updates: ProfileUpdate): Promise<User | undefined> {
+    // Validate here as well as at the HTTP boundary. Never forward raw client
+    // input to the internal updateUser method used for server-owned attributes.
+    const profile = updateProfileSchema.parse(updates);
+    const [user] = await db.update(users).set({
+      ...profile,
+      ...(profile.username !== undefined ? { isProfileComplete: true } : {}),
+    }).where(eq(users.id, id)).returning();
+    return user;
+  }
+
+  async searchUsers(query: string): Promise<PublicUser[]> {
     if (!query || query.length < 2) return [];
-    return db.select().from(users).where(ilike(users.username, `%${query}%`)).limit(20);
+    return db.select({
+      id: users.id, username: users.username,
+      profilePicture: users.profilePicture, status: users.status,
+    }).from(users).where(ilike(users.username, `%${query}%`)).limit(20);
   }
 
   // Friends
@@ -725,6 +751,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Polls
+  async getPollMessageByOption(optionId: string): Promise<Message | undefined> {
+    const [result] = await db.select({ message: messages })
+      .from(pollOptions)
+      .innerJoin(polls, eq(pollOptions.pollId, polls.id))
+      .innerJoin(messages, eq(polls.messageId, messages.id))
+      .where(eq(pollOptions.id, optionId));
+    return result?.message;
+  }
+
   async getPoll(messageId: string): Promise<Poll | undefined> {
     const [poll] = await db.select().from(polls).where(eq(polls.messageId, messageId));
     return poll;

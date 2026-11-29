@@ -116,8 +116,7 @@ function isValidAddress(address: string): boolean {
 
 export async function verifyTokenAccess(
   walletAddress: string,
-  config: TokenGateConfig,
-  linkedWallets?: string[] | null
+  config: TokenGateConfig
 ): Promise<VerificationResult> {
   // Validate primary wallet
   if (!isValidAddress(walletAddress)) {
@@ -128,18 +127,8 @@ export async function verifyTokenAccess(
     };
   }
 
-  // Filter and dedupe linked wallets, excluding primary wallet
-  const validLinkedWallets = linkedWallets
-    ? Array.from(new Set(
-        linkedWallets
-          .filter(w => isValidAddress(w) && w.toLowerCase() !== walletAddress.toLowerCase())
-          .map(w => w.toLowerCase())
-      ))
-    : [];
-
-  // Create cache key that includes linked wallets
-  const allWallets = [walletAddress.toLowerCase(), ...validLinkedWallets].sort();
-  const cacheKey = `${allWallets.join(',')}-${config.contractAddress.toLowerCase()}-${config.tokenStandard}-${config.tokenId || ''}-${config.minBalance}`;
+  // Legacy linked-wallet records are unverified and must never authorize access.
+  const cacheKey = getCacheKey(walletAddress, config);
   const cached = verificationCache.get(cacheKey);
   
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
@@ -150,22 +139,7 @@ export async function verifyTokenAccess(
     const minBalanceBigInt = BigInt(config.minBalance);
     let totalBalance: bigint = BigInt(0);
 
-    // Check primary wallet
-    try {
-      totalBalance += await checkWalletBalance(walletAddress, config);
-    } catch (e) {
-      console.warn(`Failed to check balance for primary wallet ${walletAddress}:`, e);
-    }
-
-    // Check linked wallets
-    for (const linkedWallet of validLinkedWallets) {
-      try {
-        totalBalance += await checkWalletBalance(linkedWallet, config);
-      } catch (e) {
-        // Ignore errors for individual linked wallets
-        console.warn(`Failed to check balance for linked wallet ${linkedWallet}:`, e);
-      }
-    }
+    totalBalance = await checkWalletBalance(walletAddress, config);
 
     const result: VerificationResult = {
       hasAccess: totalBalance >= minBalanceBigInt,

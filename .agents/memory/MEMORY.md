@@ -1,3 +1,4 @@
 - [Unattended schema sync](unattended-schema-sync.md) — Drizzle can prompt despite --force and exit successfully on EOF; require explicit completion.
 - [Session security boundaries](session-security.md) — cookie sessions in the app; embedded SDK tokens stay in memory to preserve external-host compatibility.
 - [Authenticated hardening](authenticated-hardening.md) — preserve bounded presence editing; reject unsupported transfer types rather than adding new payment flows.
+- [Required frontend assets](frontend-assets.md) — uploaded files may disappear at task completion; copy app dependencies into tracked source assets.

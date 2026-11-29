@@ -11,7 +11,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import type { User } from "@shared/schema";
+import type { PublicUser } from "@shared/userProfile";
 
 interface UserSearchModalProps {
   isOpen: boolean;
@@ -25,7 +25,7 @@ export function UserSearchModal({ isOpen, onClose }: UserSearchModalProps) {
   const isDark = theme === "dark";
   const [searchQuery, setSearchQuery] = useState("");
 
-  const { data: searchResults = [], isLoading } = useQuery<User[]>({
+  const { data: searchResults = [], isLoading } = useQuery<PublicUser[]>({
     queryKey: ["/api/users/search", searchQuery],
     queryFn: async () => {
       const res = await fetch(`/api/users/search?q=${encodeURIComponent(searchQuery)}`, {
@@ -120,10 +120,7 @@ export function UserSearchModal({ isOpen, onClose }: UserSearchModalProps) {
                       )}
                     >
                       <div className="relative">
-                        <Avatar 
-                          className="w-10 h-10 border border-border"
-                          isNftVerified={!!foundUser.nftPfpContract}
-                        >
+                        <Avatar className="w-10 h-10 border border-border">
                           <AvatarImage src={foundUser.profilePicture || undefined} />
                           <AvatarFallback className="text-sm bg-muted">
                             {getInitials(foundUser.username)}
@@ -140,11 +137,6 @@ export function UserSearchModal({ isOpen, onClose }: UserSearchModalProps) {
                         <div className="text-sm font-bold truncate">
                           {foundUser.username || "Unknown"}
                         </div>
-                        {foundUser.awayMessage && (
-                          <div className="text-[10px] text-muted-foreground truncate italic">
-                            {foundUser.awayMessage}
-                          </div>
-                        )}
                       </div>
                       <RetroButton
                         size="sm"
