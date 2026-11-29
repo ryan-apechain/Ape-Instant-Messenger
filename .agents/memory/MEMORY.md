@@ -1,0 +1,1 @@
+- [Unattended schema sync](unattended-schema-sync.md) — Drizzle can prompt despite --force and exit successfully on EOF; require explicit completion.
