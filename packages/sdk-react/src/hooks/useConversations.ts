@@ -45,30 +45,30 @@ export function useConversations(): ConversationsContextValue {
         'Content-Type': 'application/json',
         'X-Session-Token': sessionToken 
       },
-      body: JSON.stringify({ participantId: userId })
+      body: JSON.stringify({ participantIds: [userId], isGroup: false })
     });
 
     if (!res.ok) throw new Error('Failed to create conversation');
     const conversation = await res.json();
-    await fetchConversations();
+    setConversations(prev => [conversation, ...prev.filter(c => c.id !== conversation.id)]);
     return conversation;
   }, [apiUrl, sessionToken, fetchConversations]);
 
   const createGroup = useCallback(async (name: string, participantIds: string[]): Promise<Conversation> => {
     if (!sessionToken) throw new Error('Not authenticated');
 
-    const res = await fetch(`${apiUrl}/api/conversations/group`, {
+    const res = await fetch(`${apiUrl}/api/conversations`, {
       method: 'POST',
       headers: { 
         'Content-Type': 'application/json',
         'X-Session-Token': sessionToken 
       },
-      body: JSON.stringify({ name, participantIds })
+      body: JSON.stringify({ name, participantIds, isGroup: true })
     });
 
     if (!res.ok) throw new Error('Failed to create group');
     const conversation = await res.json();
-    await fetchConversations();
+    setConversations(prev => [conversation, ...prev.filter(c => c.id !== conversation.id)]);
     return conversation;
   }, [apiUrl, sessionToken, fetchConversations]);
 

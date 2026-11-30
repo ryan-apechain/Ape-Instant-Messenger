@@ -3,6 +3,7 @@ import { useApeIM } from './context';
 import { useConversations } from './hooks/useConversations';
 import { useChat } from './hooks/useChat';
 import type { ChatWidgetProps, Conversation, Message } from './types';
+import { conversationName, isMessage } from './data';
 
 // Ape IM logo - hosted on production for consistency across integrations
 const APE_LOGO_URL = 'https://www.apeinstantmessenger.com/favicon.png';
@@ -218,7 +219,10 @@ export function ChatWidget({
                 color: isDark ? '#888' : '#666',
                 textTransform: 'uppercase',
               }}>
-                Conversations
+                 Conversations
+                 <div style={{ fontSize: 10, textTransform: 'none', overflowWrap: 'anywhere' }}>
+                   Signed in as {user?.walletAddress}
+                 </div>
               </div>
               {conversations.length === 0 ? (
                 <div style={{ 
@@ -260,7 +264,7 @@ export function ChatWidget({
                       fontSize: 14,
                       fontWeight: 'bold',
                     }}>
-                      {(conv.name || conv.participants?.[0]?.user?.username || '?')[0].toUpperCase()}
+                       {conversationName(conv, user?.id)[0].toUpperCase()}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ 
@@ -271,7 +275,7 @@ export function ChatWidget({
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                       }}>
-                        {conv.name || conv.participants?.map(p => p.user?.username).join(', ') || 'Chat'}
+                         {conversationName(conv, user?.id)}
                       </div>
                       {conv.lastMessage && (
                         <div style={{
@@ -319,7 +323,7 @@ export function ChatWidget({
                 flexDirection: 'column',
                 gap: 8,
               }}>
-                {messages.map((msg: Message) => (
+                 {messages.filter(isMessage).map((msg: Message) => (
                   <div
                     key={msg.id}
                     style={{

@@ -189,7 +189,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserByWallet(walletAddress: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.walletAddress, walletAddress));
+    const [user] = await db.select().from(users).where(sql`lower(${users.walletAddress}) = ${walletAddress.toLowerCase()}`);
     return user;
   }
 
@@ -383,18 +383,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createConversation(conversation: InsertConversation, participantIds: string[]): Promise<Conversation> {
-    const [conv] = await db.insert(conversations).values(conversation).returning();
-
-    // Add all participants including the creator
     const allParticipants = Array.from(new Set([conversation.createdBy, ...participantIds]));
-    await db.insert(conversationParticipants).values(
-      allParticipants.map((userId) => ({
-        conversationId: conv.id,
-        userId,
-      }))
-    );
-
-    return conv;
+    return db.transaction(async tx => {
+      // Serialize creation for the same pair, including concurrent requests.
+      if (!conversation.isGroup && allParticipants.length === 2) {
+        const pair = [...allParticipants].sort().join(":");
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${pair}, 0))`);
+        const existing = await tx.execute(sql`
+          SELECT c.id FROM conversations c
+          WHERE c.is_group = false
+          AND (SELECT count(*) FROM conversation_participants cp WHERE cp.conversation_id = c.id) = 2
+          AND EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = c.id AND cp.user_id = ${allParticipants[0]})
+          AND EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = c.id AND cp.user_id = ${allParticipants[1]})
+          LIMIT 1`);
+        if (existing.rows[0]) {
+          const [conv] = await tx.select().from(conversations).where(eq(conversations.id, String(existing.rows[0].id)));
+          return conv;
+        }
+      }
+      const [conv] = await tx.insert(conversations).values(conversation).returning();
+      await tx.insert(conversationParticipants).values(allParticipants.map(userId => ({ conversationId: conv.id, userId })));
+      return conv;
+    });
   }
 
   async findDirectConversation(userId1: string, userId2: string): Promise<Conversation | undefined> {

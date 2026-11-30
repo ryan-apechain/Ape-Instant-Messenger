@@ -1,4 +1,5 @@
-import { verifyMessage } from "viem";
+import { isAddress } from "viem";
+import { AUTH_CHAIN_ID, verifyWalletSignature } from "./walletVerification";
 import crypto from "crypto";
 
 // Store for auth challenges (in production, use Redis or database)
@@ -11,11 +12,13 @@ export interface AuthSession {
   userId: string;
   walletAddress: string;
   expiresAt: number;
+  partnerId?: string;
 }
 
 // Generate a random challenge for the user to sign
 export function generateAuthChallenge(walletAddress: string): string {
-  const challenge = `Sign this message to authenticate with Ape Instant Messenger.\n\nWallet: ${walletAddress}\nNonce: ${crypto.randomBytes(16).toString("hex")}\nTimestamp: ${Date.now()}`;
+  if (!isAddress(walletAddress, { strict: false })) throw new Error("Invalid wallet address");
+  const challenge = `Sign this message to authenticate with Ape Instant Messenger.\n\nWallet: ${walletAddress.toLowerCase()}\nChain ID: ${AUTH_CHAIN_ID}\nNonce: ${crypto.randomBytes(16).toString("hex")}\nTimestamp: ${Date.now()}`;
   
   // Store challenge with 5 minute expiry
   authChallenges.set(walletAddress.toLowerCase(), {
@@ -44,12 +47,9 @@ export async function verifyAuthSignature(
   }
   
   try {
-    // Verify the signature using viem
-    const isValid = await verifyMessage({
-      address: walletAddress as `0x${string}`,
-      message: stored.challenge,
-      signature: signature as `0x${string}`,
-    });
+    // Consume before awaiting RPC so concurrent verification cannot replay it.
+    authChallenges.delete(key);
+    const isValid = await verifyWalletSignature(walletAddress, stored.challenge, signature);
     
     if (!isValid) {
       return { valid: false, error: "Invalid signature" };
@@ -69,11 +69,12 @@ export async function verifyAuthSignature(
 }
 
 // Create a session for an authenticated user
-export function createSession(sessionToken: string, userId: string, walletAddress: string): AuthSession {
+export function createSession(sessionToken: string, userId: string, walletAddress: string, partnerId?: string): AuthSession {
   const session: AuthSession = {
     userId,
     walletAddress: walletAddress.toLowerCase(),
     expiresAt: Date.now() + 24 * 60 * 60 * 1000, // 24 hours
+    partnerId,
   };
   
   sessions.set(sessionToken, session);
@@ -119,4 +120,4 @@ export function cleanupExpiredSessions(): void {
 }
 
 // Run cleanup every 5 minutes
-setInterval(cleanupExpiredSessions, 5 * 60 * 1000);
+setInterval(cleanupExpiredSessions, 5 * 60 * 1000).unref();

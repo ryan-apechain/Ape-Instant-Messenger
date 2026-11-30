@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useApeIM } from '../context';
 import type { Message, User, MessageFormatting, ChatContextValue } from '../types';
+import { mergeMessages } from '../data';
 
 export function useChat(conversationId: string | null): ChatContextValue {
   const { apiUrl, sessionToken, user } = useApeIM();
@@ -12,7 +13,11 @@ export function useChat(conversationId: string | null): ChatContextValue {
   const typingTimeoutsRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
 
   useEffect(() => {
-    if (!conversationId || !sessionToken) return;
+    setMessages([]);
+    setParticipants([]);
+    setIsTyping([]);
+    if (!conversationId || !sessionToken) { setIsLoading(false); return; }
+    let cancelled = false;
 
     const fetchMessages = async () => {
       setIsLoading(true);
@@ -22,10 +27,10 @@ export function useChat(conversationId: string | null): ChatContextValue {
         });
         if (res.ok) {
           const data = await res.json();
-          setMessages(data.messages || data);
+          if (!cancelled) setMessages(prev => mergeMessages(prev, data.messages || data));
         }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
@@ -36,7 +41,7 @@ export function useChat(conversationId: string | null): ChatContextValue {
         });
         if (res.ok) {
           const data = await res.json();
-          setParticipants(data.participants?.map((p: { user: User }) => p.user) || []);
+          if (!cancelled) setParticipants(data.participants?.map((p: { user: User }) => p?.user).filter(Boolean) || []);
         }
       } catch (err) {
         console.error('Failed to fetch participants:', err);
@@ -45,6 +50,7 @@ export function useChat(conversationId: string | null): ChatContextValue {
 
     fetchMessages();
     fetchParticipants();
+    return () => { cancelled = true; };
   }, [conversationId, apiUrl, sessionToken]);
 
   useEffect(() => {
@@ -63,7 +69,7 @@ export function useChat(conversationId: string | null): ChatContextValue {
         const data = JSON.parse(event.data);
         
         if (data.type === 'message' && data.data?.conversationId === conversationId) {
-          setMessages(prev => [...prev, data.data]);
+          setMessages(prev => mergeMessages(prev, data.data));
         }
         
         if (data.type === 'typing' && data.data?.conversationId === conversationId) {
@@ -111,7 +117,7 @@ export function useChat(conversationId: string | null): ChatContextValue {
 
     if (!res.ok) throw new Error('Failed to send message');
     const data = await res.json();
-    setMessages(prev => [...prev, data.message]);
+    setMessages(prev => mergeMessages(prev, data));
   }, [apiUrl, sessionToken, conversationId]);
 
   const sendReaction = useCallback(async (messageId: string, emoji: string) => {

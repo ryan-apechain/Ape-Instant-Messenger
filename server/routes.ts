@@ -25,6 +25,8 @@ import type { Address } from "viem";
 import { updateProfileSchema, toPublicUser } from "@shared/userProfile";
 import { validUploadMetadata } from "./replit_integrations/object_storage/uploadPolicy";
 import { AttachmentAccessError } from "./replit_integrations/object_storage/messageAttachments";
+import { AUTH_CHAIN_ID } from "./walletVerification";
+import { consumeRate, findPartnerOrigin, partnerCors, partnerSessionAllowed } from "./partnerPolicy";
 
 // Store connected clients for real-time messaging
 const clients = new Map<string, { ws: WebSocket; session: AuthSession }>();
@@ -46,7 +48,7 @@ declare global {
 }
 
 // Authentication middleware
-function authMiddleware(req: Request, res: Response, next: NextFunction) {
+async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const sessionToken = requestSessionToken(req);
   
   if (!sessionToken) {
@@ -57,18 +59,27 @@ function authMiddleware(req: Request, res: Response, next: NextFunction) {
   if (!session) {
     return res.status(401).json({ error: "Invalid or expired session" });
   }
+  try {
+    if (!await partnerSessionAllowed(session, req)) return res.status(403).json({ error: "Partner messaging access disabled" });
+    if (session.partnerId && !consumeRate(`${session.partnerId}:${session.userId}`)) {
+      res.set("Retry-After", "60");
+      return res.status(429).json({ error: "Partner request limit exceeded" });
+    }
+  } catch { return res.status(503).json({ error: "Partner policy unavailable" }); }
   
   req.authSession = session;
   next();
 }
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+  app.use(partnerCors());
   app.use("/api", protectCookieRequests);
   // WebSocket setup for real-time messaging
   const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
 
   wss.on("connection", (ws, req) => {
     let authenticatedSession: AuthSession | null = null;
+    let authenticatedToken: string | undefined;
 
     ws.on("message", async (data) => {
       try {
@@ -79,8 +90,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           const cookieToken = cookieSessionToken(req);
           const token = cookieToken ? (isSameOrigin(req) ? cookieToken : undefined) : message.sessionToken;
           const session = typeof token === "string" ? getSession(token) : undefined;
-          if (session) {
+          const originId = req.headers.origin && !isSameOrigin(req) ? await findPartnerOrigin(req) : undefined;
+          const originAllowed = !req.headers.origin || isSameOrigin(req) || !!originId;
+          if (session && originAllowed && (!originId || originId === session.partnerId) && await partnerSessionAllowed(session)) {
             authenticatedSession = session;
+            authenticatedToken = token;
             clients.set(session.userId, { ws, session });
             // Update user status to online
             await storage.updateUser(session.userId, { status: "online" });
@@ -93,9 +107,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         }
 
         // Reject messages if not authenticated
-        if (!authenticatedSession) {
+        if (!authenticatedSession || !authenticatedToken || getSession(authenticatedToken) !== authenticatedSession) {
           ws.send(JSON.stringify({ type: "error", error: "Not authenticated" }));
+          ws.close(1008, "Session expired");
           return;
+        }
+        if (!await partnerSessionAllowed(authenticatedSession) || !consumeRate(`ws:${authenticatedSession.partnerId || "app"}:${authenticatedSession.userId}`, 120)) {
+          ws.close(1008, "Access denied"); return;
         }
 
         if (message.type === "message") {
@@ -183,13 +201,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // Auth routes - Challenge/Response flow (legacy)
   app.post("/api/auth/challenge", async (req, res) => {
     try {
+      if (!consumeRate(`auth:${req.socket.remoteAddress}`, 30)) return res.sendStatus(429);
       const { walletAddress } = req.body;
-      if (!walletAddress) {
+      if (!z.string().regex(/^0x[a-fA-F0-9]{40}$/).safeParse(walletAddress).success) {
         return res.status(400).json({ error: "Wallet address required" });
       }
 
       const challenge = generateAuthChallenge(walletAddress);
-      return res.json({ challenge });
+      return res.json({ challenge, chainId: AUTH_CHAIN_ID });
     } catch (error: any) {
       console.error("Challenge generation error");
       return res.status(500).json({ error: error.message });
@@ -199,7 +218,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/auth/verify", async (req, res) => {
     try {
       const { walletAddress, signature } = req.body;
-      if (!walletAddress || !signature) {
+      if (!z.string().regex(/^0x[a-fA-F0-9]{40}$/).safeParse(walletAddress).success
+        || !z.string().regex(/^0x[0-9a-fA-F]+$/).max(32770).safeParse(signature).success
+        || (req.body.chainId !== undefined && req.body.chainId !== AUTH_CHAIN_ID)) {
         return res.status(400).json({ error: "Wallet address and signature required" });
       }
 
@@ -212,7 +233,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       let user = await storage.getUserByWallet(walletAddress);
       if (!user) {
         user = await storage.createUser({
-          walletAddress,
+          walletAddress: walletAddress.toLowerCase(),
           status: "online",
           isProfileComplete: false,
         });
@@ -221,7 +242,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       // Create session
-      const session = createSession(result.sessionToken!, user.id, walletAddress);
+      const session = createSession(result.sessionToken!, user.id, walletAddress, req.partnerOriginId);
+      if (!await partnerSessionAllowed(session, req)) {
+        invalidateSession(result.sessionToken!);
+        return res.status(403).json({ error: "Partner messaging access disabled" });
+      }
 
       if (req.headers["x-session-mode"] === "cookie") {
         setSessionCookie(res, result.sessionToken!, session.expiresAt);
@@ -741,13 +766,22 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/conversations", authMiddleware, async (req, res) => {
     try {
       
-      const { participantIds, isGroup, name } = req.body;
-
-      if (!participantIds || participantIds.length === 0) {
-        return res.status(400).json({ error: "Participants required" });
-      }
+      const parsed = z.object({
+        participantIds: z.array(z.string().min(1).max(255)).min(1).max(100),
+        isGroup: z.boolean().default(false),
+        name: z.string().trim().min(1).max(100).optional(),
+      }).strict().safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: "Invalid conversation" });
+      const { participantIds, isGroup, name } = parsed.data;
 
       const userId = req.authSession!.userId;
+      if (new Set(participantIds).size !== participantIds.length || participantIds.includes(userId)
+        || (!isGroup && participantIds.length !== 1)) {
+        return res.status(400).json({ error: "Distinct other participants required" });
+      }
+      if ((await Promise.all(participantIds.map(id => storage.getUser(id)))).some(user => !user)) {
+        return res.status(400).json({ error: "Unknown participant" });
+      }
 
       // For 1-on-1 conversations, check if one already exists
       if (!isGroup && participantIds.length === 1) {

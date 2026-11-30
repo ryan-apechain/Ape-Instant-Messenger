@@ -16,4 +16,5 @@ export type {
   ApeIMContextValue,
   ConversationsContextValue,
   ChatContextValue,
+  WalletProvider,
 } from './types';

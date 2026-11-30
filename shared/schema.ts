@@ -23,6 +23,38 @@ export const users = pgTable("users", {
 });
 
 // Friend categories for organizing buddies
+export const partners = pgTable("partners", {
+  id: varchar("id", { length: 255 }).primaryKey().default(sql`gen_random_uuid()`),
+  ownerId: varchar("owner_id", { length: 255 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 100 }).notNull(),
+  origins: text("origins").array().notNull(),
+  keyHash: varchar("key_hash", { length: 64 }).notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  rateLimit: integer("rate_limit").notNull().default(120),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const partnerGrants = pgTable("partner_grants", {
+  partnerId: varchar("partner_id", { length: 255 }).notNull().references(() => partners.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 255 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  community: varchar("community", { length: 100 }).notNull().default("default"),
+  enabled: boolean("enabled").notNull().default(true),
+}, table => ({ pk: primaryKey({ columns: [table.partnerId, table.userId] }) }));
+
+export const partnerCommunities = pgTable("partner_communities", {
+  partnerId: varchar("partner_id", { length: 255 }).notNull().references(() => partners.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 100 }).notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+}, table => ({ pk: primaryKey({ columns: [table.partnerId, table.name] }) }));
+
+export const partnerAudit = pgTable("partner_audit", {
+  id: varchar("id", { length: 255 }).primaryKey().default(sql`gen_random_uuid()`),
+  partnerId: varchar("partner_id", { length: 255 }).notNull().references(() => partners.id, { onDelete: "cascade" }),
+  action: varchar("action", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Friend categories for organizing buddies
 export const friendCategories = pgTable("friend_categories", {
   id: varchar("id", { length: 255 }).primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id", { length: 255 }).notNull().references(() => users.id, { onDelete: "cascade" }),

@@ -1,15 +1,7 @@
-import { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
-import type { ApeIMContextValue, User } from './types';
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import type { ApeIMContextValue, User, ApeIMProviderProps } from './types';
 
 const ApeIMContext = createContext<ApeIMContextValue | null>(null);
-
-interface ApeIMProviderProps {
-  children: ReactNode;
-  apiUrl?: string;
-  theme?: 'light' | 'dark' | 'system';
-  onConnect?: (user: User) => void;
-  onDisconnect?: () => void;
-}
 
 export function ApeIMProvider({ 
   children, 
@@ -17,11 +9,15 @@ export function ApeIMProvider({
   theme = 'system',
   onConnect,
   onDisconnect,
+  provider,
+  getAddress,
+  signMessage,
 }: ApeIMProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isWidgetOpen, setIsWidgetOpen] = useState(false);
+  const connectionEpoch = useRef(0);
 
   const normalizedApiUrl = apiUrl.endsWith('/') ? apiUrl.slice(0, -1) : apiUrl;
 
@@ -37,20 +33,17 @@ export function ApeIMProvider({
       return;
     }
     
-    const ethereum = window.ethereum as any;
+    const ethereum = (provider || window.ethereum) as any;
     
-    if (!ethereum) {
-      console.warn('Ape IM SDK: No wallet detected');
-      alert('Ape IM requires Glyph wallet. Please install Glyph to use chat.');
-      window.open('https://useglyph.io', '_blank');
-      return;
-    }
+    if (!ethereum && !(getAddress && signMessage)) throw new Error('Supply a wallet provider or getAddress/signMessage adapter.');
     
     // Find the Glyph provider - check multiple detection methods
     let glyphProvider = null;
     
     // Method 1: Direct isGlyph flag on ethereum object
-    if (ethereum.isGlyph) {
+    if (provider || (getAddress && signMessage)) {
+      glyphProvider = ethereum;
+    } else if (ethereum?.isGlyph) {
       glyphProvider = ethereum;
     }
     // Method 2: Check providerMap (EIP-6963 style)
@@ -67,16 +60,12 @@ export function ApeIMProvider({
       glyphProvider = ethereum;
     }
     
-    if (!glyphProvider) {
-      console.warn('Ape IM SDK: Glyph wallet required but not detected');
-      alert('Ape IM requires Glyph wallet. Please install Glyph to use chat.');
-      window.open('https://useglyph.io', '_blank');
-      return;
-    }
+    if (!glyphProvider && !(getAddress && signMessage)) throw new Error('No supported wallet found. Supply an explicit provider.');
 
     setIsLoading(true);
+    const epoch = ++connectionEpoch.current;
     try {
-      const accounts = await glyphProvider.request({ 
+      const accounts = getAddress ? [await getAddress()] : await glyphProvider.request({ 
         method: 'eth_requestAccounts' 
       });
       
@@ -85,6 +74,7 @@ export function ApeIMProvider({
       }
       
       const walletAddress = accounts[0];
+      if (!/^0x[0-9a-fA-F]{40}$/.test(walletAddress)) throw new Error('Invalid wallet address');
 
       // Step 1: Request auth challenge from server
       const challengeRes = await fetch(`${normalizedApiUrl}/api/auth/challenge`, {
@@ -98,10 +88,14 @@ export function ApeIMProvider({
         throw new Error(`Failed to get challenge: ${errorText}`);
       }
 
-      const { challenge } = await challengeRes.json();
+      const { challenge, chainId } = await challengeRes.json();
+      if (glyphProvider) {
+        const connectedChain = await glyphProvider.request({ method: 'eth_chainId' });
+        if (Number(connectedChain) !== chainId) throw new Error(`Switch your wallet to chain ${chainId}`);
+      }
 
       // Step 2: Sign the challenge message with wallet
-      const signature = await glyphProvider.request({
+      const signature = signMessage ? await signMessage(challenge) : await glyphProvider.request({
         method: 'personal_sign',
         params: [challenge, walletAddress]
       });
@@ -110,7 +104,7 @@ export function ApeIMProvider({
       const verifyRes = await fetch(`${normalizedApiUrl}/api/auth/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress, signature })
+        body: JSON.stringify({ walletAddress, signature, chainId })
       });
 
       if (!verifyRes.ok) {
@@ -119,6 +113,7 @@ export function ApeIMProvider({
       }
 
       const data = await verifyRes.json();
+      if (epoch !== connectionEpoch.current) return;
       setUser(data.user);
       setSessionToken(data.sessionToken);
       onConnect?.(data.user);
@@ -129,9 +124,10 @@ export function ApeIMProvider({
     } finally {
       setIsLoading(false);
     }
-  }, [normalizedApiUrl, onConnect]);
+  }, [normalizedApiUrl, onConnect, provider, getAddress, signMessage]);
 
   const disconnect = useCallback(() => {
+    connectionEpoch.current++;
     if (sessionToken) {
       fetch(`${normalizedApiUrl}/api/auth/logout`, {
         method: 'POST',
@@ -142,6 +138,17 @@ export function ApeIMProvider({
     setSessionToken(null);
     onDisconnect?.();
   }, [normalizedApiUrl, sessionToken, onDisconnect]);
+
+  useEffect(() => {
+    const wallet = provider || (typeof window !== 'undefined' ? window.ethereum : undefined);
+    const changed = () => disconnect();
+    wallet?.on?.('accountsChanged', changed);
+    wallet?.on?.('chainChanged', changed);
+    return () => {
+      wallet?.removeListener?.('accountsChanged', changed);
+      wallet?.removeListener?.('chainChanged', changed);
+    };
+  }, [provider, disconnect]);
 
   const openWidget = useCallback(() => setIsWidgetOpen(true), []);
   const closeWidget = useCallback(() => setIsWidgetOpen(false), []);
