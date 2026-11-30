@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
-import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause, Link2, Check, Shield, Pin, MessageCircle, Reply, CornerUpRight } from "lucide-react";
+import { Send, Bold, Italic, Underline, Smile, Image, Coins, X, Search, Loader2, CheckCheck, Paperclip, Settings, Timer, Clock, BarChart3, Plus, Trash2, Sparkles, CalendarClock, Mic, Play, Pause, Link2, Check, Shield, Pin, MessageCircle, Reply, CornerUpRight, ArrowLeft, Info } from "lucide-react";
 import { useQuery, useMutation, useInfiniteQuery } from "@tanstack/react-query";
 import { RetroWindow } from "@/components/retro/RetroWindow";
 import { RetroButton } from "@/components/retro/RetroButton";
@@ -46,6 +46,8 @@ interface ChatWindowProps {
   conversation?: ConversationWithDetails | null;
   onClose: () => void;
   onOpenTipModal: (recipientId: string) => void;
+  appearance?: "retro" | "apechain";
+  onOpenDetails?: () => void;
 }
 
 interface FormattingState {
@@ -235,6 +237,8 @@ export function ChatWindow({
   conversation,
   onClose,
   onOpenTipModal,
+  appearance = "retro",
+  onOpenDetails,
 }: ChatWindowProps) {
   const { user, hasSession } = useAuth();
   const { theme } = useTheme();
@@ -298,13 +302,15 @@ export function ChatWindow({
     enabled: !!conversation?.id,
   });
 
-  const bubbleColor = convPreferences?.customBubbleColor || userPreferences?.bubbleColor || "#1D3FE7";
+  const bubbleColor = convPreferences?.customBubbleColor || userPreferences?.bubbleColor || (appearance === "apechain" ? "#0054FA" : "#1D3FE7");
   const chatTheme = convPreferences?.customTheme || userPreferences?.theme || "default";
   // For "default" or "dark" themes, follow system light/dark mode
   // Only specialty themes (classic, matrix, ocean) are fixed regardless of system theme
   const specialtyThemes = ["classic", "matrix", "ocean"];
   const effectiveTheme = specialtyThemes.includes(chatTheme) ? chatTheme : (isDark ? "dark" : "default");
-  const themeStyle = THEME_STYLES[effectiveTheme] || THEME_STYLES.default;
+  const themeStyle = appearance === "apechain" && !specialtyThemes.includes(chatTheme)
+    ? { bg: "var(--ape-bg)", msgBg: "var(--ape-panel-hi)", text: "var(--ape-ink)", border: "var(--ape-line)" }
+    : THEME_STYLES[effectiveTheme] || THEME_STYLES.default;
 
   // Response type from paginated API
   interface MessagesPage {
@@ -319,6 +325,8 @@ export function ChatWindow({
   const {
     data: messagesData,
     isLoading,
+    isError: messagesError,
+    refetch: retryMessages,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -1097,11 +1105,12 @@ export function ChatWindow({
     return (
       <div className={cn(
         "flex-1 flex items-center justify-center",
-        isDark ? "bg-[#1a1a1a]" : "bg-[#f5f5f5]"
+        appearance === "apechain" ? "ape-chat__empty-thread" : isDark ? "bg-[#1a1a1a]" : "bg-[#f5f5f5]"
       )}>
         <div className="text-center text-muted-foreground">
-          <p className="text-sm">Select a buddy to start chatting</p>
-          <p className="text-xs mt-1">or add new buddies to your list</p>
+          {appearance === "apechain" && <MessageCircle className="w-12 h-12 mx-auto mb-5" />}
+          <h2 className={appearance === "apechain" ? "ape-chat__welcome-title" : "text-sm"}>{appearance === "apechain" ? "Your people. Your conversations." : "Select a buddy to start chatting"}</h2>
+          <p className="text-sm mt-3">{appearance === "apechain" ? "Choose a conversation or explore the directory to connect." : "or add new buddies to your list"}</p>
         </div>
       </div>
     );
@@ -1111,13 +1120,15 @@ export function ChatWindow({
     <RetroWindow
       title={isGroupChat ? `${groupChatTitle} - Group Chat` : `${recipient?.username || "Unknown"} - Instant Message`}
       onClose={onClose}
-      className="flex-1 flex flex-col min-h-0"
+      className={cn("flex-1 flex flex-col min-h-0", appearance === "apechain" && "chat-window--branded")}
+      hideTitleBar={appearance === "apechain"}
     >
       <div className="flex flex-col h-full">
         <div className={cn(
-          "flex items-center gap-2 px-3 py-2 border-b",
+          "chat-thread-header flex items-center gap-2 px-3 py-2 border-b",
           isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
         )}>
+          {appearance === "apechain" && <button className="ape-chat__mobile-back" aria-label="Back to inbox" onClick={onClose}><ArrowLeft size={20} /></button>}
           {isGroupChat ? (
             <>
               <div className="flex -space-x-2">
@@ -1184,7 +1195,7 @@ export function ChatWindow({
             <>
               <div className="relative">
                 <Avatar 
-                  className="w-10 h-10 border border-border"
+                  className={cn("w-10 h-10 border border-border", appearance === "apechain" && "ape-chat__avatar")}
                   isNftVerified={!!recipient?.nftPfpContract}
                 >
                   <AvatarImage src={recipient?.profilePicture || undefined} />
@@ -1223,6 +1234,7 @@ export function ChatWindow({
               </RetroButton>
             </>
           )}
+          {appearance === "apechain" && <button className="ape-chat__icon-button" aria-label="Conversation details" onClick={onOpenDetails} data-testid="button-conversation-details"><Info size={18} /></button>}
         </div>
 
         {/* Pinned message banner */}
@@ -1268,7 +1280,7 @@ export function ChatWindow({
         <div 
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto p-3 space-y-2 retro-scrollbar"
+          className="chat-messages flex-1 overflow-y-auto p-3 space-y-2 retro-scrollbar"
           style={{ backgroundColor: themeStyle.bg }}
         >
           {/* Load more indicator at top */}
@@ -1291,6 +1303,8 @@ export function ChatWindow({
             <div className="flex items-center justify-center h-full">
               <TypingIndicator />
             </div>
+          ) : messagesError ? (
+            <div className="ape-chat__empty" role="alert">Could not load messages. <button onClick={() => retryMessages()}>Try again</button></div>
           ) : messages.length === 0 ? (
             <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
               No messages yet. Say hello!
@@ -1319,7 +1333,7 @@ export function ChatWindow({
                   key={msg.id}
                   id={`message-${msg.id}`}
                   className={cn(
-                    "flex gap-2 group w-full transition-colors",
+                    "chat-message-row flex gap-2 group w-full transition-colors",
                     isOwn ? "justify-end" : "justify-start",
                     isPinned && (isDark ? "bg-aim-blue/10" : "bg-aim-lightBlue/30")
                   )}
@@ -1335,9 +1349,9 @@ export function ChatWindow({
                       </AvatarFallback>
                     </Avatar>
                   )}
-                  <div className={cn("flex flex-col max-w-[70%]", isOwn && "items-end")}>
+                  <div className={cn("chat-message-content flex flex-col max-w-[70%]", isOwn && "items-end")}>
                     <div
-                      className="min-w-[160px] px-3 py-2 rounded-sm relative"
+                      className={cn("chat-message-bubble min-w-[160px] px-3 py-2 rounded-sm relative", isOwn && "chat-message-bubble--mine")}
                       style={isOwn ? { 
                         backgroundColor: bubbleColor,
                         color: isLightColor(bubbleColor) ? "#000000" : "#ffffff"
@@ -1644,7 +1658,7 @@ export function ChatWindow({
         </div>
 
         <div className={cn(
-          "border-t",
+          "chat-composer border-t",
           isDark ? "border-[#404040]" : "border-[#c0c0c0]"
         )}>
           {/* Replying to indicator */}
@@ -1678,7 +1692,7 @@ export function ChatWindow({
             </div>
           )}
           <div className={cn(
-            "flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b",
+            "chat-toolbar flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b",
             isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#e8e8e8]"
           )}>
             <RetroButton
@@ -1938,7 +1952,7 @@ export function ChatWindow({
             </div>
           )}
 
-          <div className="p-2 md:p-2 p-3 flex gap-2">
+          <div className="chat-compose-input p-2 md:p-2 p-3 flex gap-2">
             <RetroTextarea
               ref={textareaRef}
               value={message}
@@ -1948,6 +1962,7 @@ export function ChatWindow({
               }}
               onKeyDown={handleKeyDown}
               placeholder="Type your message..."
+              aria-label="Message"
               rows={2}
               className={cn(
                 "text-base md:text-sm",
@@ -1965,6 +1980,7 @@ export function ChatWindow({
                 disabled={(!message.trim() && !attachedImage) || sendMessageMutation.isPending}
                 className="flex-1 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0"
                 data-testid="button-send-message"
+                aria-label="Send message"
               >
                 <Send className="w-5 h-5 md:w-4 md:h-4" />
               </RetroButton>

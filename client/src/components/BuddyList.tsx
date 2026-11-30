@@ -1,21 +1,12 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, UserPlus, Users, Search, Settings, LogOut, Check, X, Sparkles, MessageCircle, Shield } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { RetroWindow } from "@/components/retro/RetroWindow";
-import { RetroButton } from "@/components/retro/RetroButton";
-import { RetroInput } from "@/components/retro/RetroInput";
-import { StatusIndicator } from "@/components/retro/StatusIndicator";
-import { ApeIcon } from "@/components/retro/AIMIcon";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Check, LogOut, Plus, Search, Settings, Shield, UserPlus, Users, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
-import { cn } from "@/lib/utils";
-import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
-import type { FriendWithUser, FriendCategory, User, Friend, ConversationWithDetails } from "@shared/schema";
-
-interface PendingFriendRequest extends Friend {
-  requester: User;
-}
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, getQueryFn, queryClient } from "@/lib/queryClient";
+import { conversationName, displayName, matchesConversation, messagePreview } from "@/lib/chatPresentation";
+import { MemberAvatar } from "@/components/chat/MemberAvatar";
+import type { ConversationWithDetails, Friend, FriendCategory, FriendWithUser, User } from "@shared/schema";
 
 interface BuddyListProps {
   onSelectUser: (user: User) => void;
@@ -29,584 +20,129 @@ interface BuddyListProps {
   selectedConversationId?: string;
 }
 
-interface CategoryGroup {
-  category: FriendCategory | null;
-  friends: FriendWithUser[];
-  isExpanded: boolean;
-}
-
-export function BuddyList({
-  onSelectUser,
-  onSelectGroupChat,
-  onOpenProfile,
-  onOpenUserSearch,
-  onOpenGroupChat,
-  onOpenTokenGated,
-  onOpenDirectory,
-  selectedUserId,
-  selectedConversationId,
-}: BuddyListProps) {
+export function BuddyList(props: BuddyListProps) {
   const { user, logout } = useAuth();
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
-  const [searchQuery, setSearchQuery] = useState("");
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
-    new Set(["online", "offline", "uncategorized", "pending", "suggested", "groups"])
-  );
-
-  const { data: friendsData } = useQuery<{ friends: FriendWithUser[]; categories: FriendCategory[] }>({
-    queryKey: ["/api/friends"],
-    queryFn: getQueryFn({ on401: "returnNull" }),
-    enabled: !!user,
+  const { toast } = useToast();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "people" | "groups">("all");
+  const { data: friendsData, isError: friendsError, refetch: retryFriends } = useQuery<{ friends: FriendWithUser[]; categories: FriendCategory[] }>({
+    queryKey: ["/api/friends"], queryFn: getQueryFn({ on401: "throw" }), enabled: !!user,
   });
-
-  const { data: pendingRequests = [] } = useQuery<PendingFriendRequest[]>({
-    queryKey: ["/api/friends/pending"],
-    queryFn: getQueryFn({ on401: "returnNull" }),
-    enabled: !!user,
-    refetchInterval: 10000,
+  const { data: pending = [], isError: requestsError, refetch: retryRequests } = useQuery<(Friend & { requester: User })[]>({
+    queryKey: ["/api/friends/pending"], queryFn: getQueryFn({ on401: "throw" }), enabled: !!user, refetchInterval: 10000,
   });
-
-  const { data: suggestedBuddies = [] } = useQuery<User[]>({
-    queryKey: ["/api/users/suggested"],
-    queryFn: getQueryFn({ on401: "returnNull" }),
-    enabled: !!user,
-    refetchInterval: 60000, // Refresh every minute
+  const { data: suggested = [] } = useQuery<User[]>({
+    queryKey: ["/api/users/suggested"], queryFn: getQueryFn({ on401: "throw" }), enabled: !!user, refetchInterval: 60000,
   });
-
-  const { data: conversations = [] } = useQuery<ConversationWithDetails[]>({
-    queryKey: ["/api/conversations"],
-    queryFn: getQueryFn({ on401: "returnNull" }),
-    enabled: !!user,
-    refetchInterval: 30000,
+  const { data: conversations = [], isLoading, isError, refetch } = useQuery<ConversationWithDetails[]>({
+    queryKey: ["/api/conversations"], queryFn: getQueryFn({ on401: "throw" }), enabled: !!user, refetchInterval: 30000,
   });
-
-  // Filter to only group conversations
-  const groupConversations = conversations.filter(c => c.isGroup);
-
-  const addFriendMutation = useMutation({
-    mutationFn: async (friendId: string) => {
-      return apiRequest("POST", "/api/friends", { friendId });
+  const friendAction = useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: "add" | "accept" | "reject" }) => {
+      return action === "add" ? apiRequest("POST", "/api/friends", { friendId: id })
+        : apiRequest(action === "accept" ? "POST" : "DELETE", `/api/friends/${id}${action === "accept" ? "/accept" : ""}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/friends"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/users/suggested"] });
+      ["/api/friends", "/api/friends/pending", "/api/users/suggested"].forEach(key => queryClient.invalidateQueries({ queryKey: [key] }));
     },
+    onError: (error: Error) => toast({ title: "Could not update connection", description: error.message, variant: "destructive" }),
   });
-
-  const acceptFriendMutation = useMutation({
-    mutationFn: async (requesterId: string) => {
-      return apiRequest("POST", `/api/friends/${requesterId}/accept`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/friends"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/friends/pending"] });
-    },
-  });
-
-  const rejectFriendMutation = useMutation({
-    mutationFn: async (requesterId: string) => {
-      return apiRequest("DELETE", `/api/friends/${requesterId}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/friends/pending"] });
-    },
-  });
-
   const friends = friendsData?.friends || [];
-  const categories = friendsData?.categories || [];
-
-  const filteredFriends = friends.filter((f) =>
-    f.friend.username?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const onlineFriends = filteredFriends.filter(
-    (f) => f.friend.status === "online" || f.friend.status === "away"
-  );
-  const offlineFriends = filteredFriends.filter(
-    (f) => f.friend.status === "offline" || f.friend.status === "busy"
-  );
-
-  const toggleCategory = (categoryId: string) => {
-    setExpandedCategories((prev) => {
-      const next = new Set(prev);
-      if (next.has(categoryId)) {
-        next.delete(categoryId);
-      } else {
-        next.add(categoryId);
-      }
-      return next;
-    });
-  };
-
-  const getInitials = (username?: string | null) => {
-    if (!username) return "?";
-    return username.slice(0, 2).toUpperCase();
-  };
-
-  // Create a map of friend ID to unread count from non-group conversations
-  const friendUnreadMap = new Map<string, number>();
-  conversations.forEach((conv) => {
-    if (!conv.isGroup && conv.unreadCount && conv.unreadCount > 0) {
-      const otherUser = conv.participants.find(p => p.userId !== user?.id);
-      if (otherUser) {
-        friendUnreadMap.set(otherUser.userId, conv.unreadCount);
-      }
+  const normalized = search.trim().toLowerCase();
+  const matchesUser = (member: User) => `${displayName(member)} ${member.walletAddress}`.toLowerCase().includes(normalized);
+  const visible = (conversations || []).filter(c =>
+    (filter === "all" || (filter === "groups" ? c.isGroup : !c.isGroup)) && matchesConversation(c, search, user?.id));
+  const friendsWithoutChat = filter === "groups" ? [] : friends.filter(f =>
+    matchesUser(f.friend) && !(conversations || []).some(c => !c.isGroup && c.participants.some(p => p.userId === f.friend.id)));
+  const openConversation = (conversation: ConversationWithDetails) => {
+    if (conversation.isGroup) props.onSelectGroupChat?.(conversation);
+    else {
+      const other = conversation.participants.find(p => p.userId !== user?.id)?.user;
+      if (other) props.onSelectUser(other);
     }
-  });
-
-  const renderFriendItem = (friendData: FriendWithUser) => {
-    const friend = friendData.friend;
-    const isSelected = selectedUserId === friend.id;
-    const unreadCount = friendUnreadMap.get(friend.id) || 0;
-
-    return (
-      <button
-        key={friend.id}
-        onClick={() => onSelectUser(friend)}
-        className={cn(
-          "w-full flex items-center gap-2 md:gap-2 gap-3 px-2 md:px-2 px-3 py-2 md:py-1 text-left transition-none",
-          isSelected
-            ? isDark
-              ? "bg-aim-blue/30"
-              : "bg-aim-blue/20"
-            : "hover:bg-black/5 dark:hover:bg-white/5"
-        )}
-        data-testid={`buddy-item-${friend.id}`}
-      >
-        <div className="relative flex-shrink-0">
-          <Avatar 
-            className="w-10 h-10 md:w-8 md:h-8 border border-border"
-            isNftVerified={!!friend.nftPfpContract}
-          >
-            <AvatarImage src={friend.profilePicture || undefined} />
-            <AvatarFallback className="text-xs md:text-[10px] bg-muted">
-              {getInitials(friend.username)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="absolute -bottom-0.5 -right-0.5">
-            <StatusIndicator status={friend.status as any || "offline"} size="sm" />
-          </div>
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm md:text-xs font-medium truncate">{friend.username || "Unknown"}</div>
-          {friend.awayMessage && friend.status === "away" && (
-            <div className="text-xs md:text-[10px] text-muted-foreground truncate italic font-comic">
-              {friend.awayMessage}
-            </div>
-          )}
-        </div>
-        {unreadCount > 0 && (
-          <div 
-            className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#1D3FE7] text-white text-[10px] font-bold flex items-center justify-center"
-            data-testid={`unread-count-friend-${friend.id}`}
-          >
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </div>
-        )}
+  };
+  const renderPerson = (person: User, action?: "add" | "request") => <div key={person.id} className="ape-chat__connection">
+    <button className="ape-chat__conversation" onClick={() => props.onSelectUser(person)} data-testid={`buddy-item-${person.id}`} aria-current={props.selectedUserId === person.id ? "true" : undefined}>
+      <MemberAvatar user={person} className="ape-chat__avatar--small" />
+      <div className="ape-chat__conversation-main">
+        <div className="ape-chat__conversation-name">{displayName(person)}</div>
+        <div className="ape-chat__conversation-preview">{action === "request" ? "Wants to connect" : person.awayMessage || person.status}</div>
+      </div>
+    </button>
+    {action && <div className="ape-chat__connection-actions">
+      <button className="ape-chat__icon-button" aria-label={action === "add" ? `Add ${displayName(person)}` : `Accept ${displayName(person)}`} disabled={friendAction.isPending}
+        data-testid={`button-${action === "add" ? "add-buddy" : "accept"}-${person.id}`}
+        onClick={() => friendAction.mutate({ id: person.id, action: action === "add" ? "add" : "accept" })}>
+        {action === "add" ? <UserPlus size={16} /> : <Check size={16} />}
       </button>
-    );
-  };
+      {action === "request" && <button className="ape-chat__icon-button" aria-label={`Decline ${displayName(person)}`} disabled={friendAction.isPending} data-testid={`button-reject-${person.id}`} onClick={() => friendAction.mutate({ id: person.id, action: "reject" })}><X size={16} /></button>}
+    </div>}
+  </div>;
 
-  const renderCategory = (
-    title: string,
-    categoryId: string,
-    friendsList: FriendWithUser[],
-    count?: number
-  ) => {
-    const isExpanded = expandedCategories.has(categoryId);
-    const displayCount = count !== undefined ? count : friendsList.length;
-
-    return (
-      <div key={categoryId} className="mb-1">
-        <button
-          onClick={() => toggleCategory(categoryId)}
-          className={cn(
-            "w-full flex items-center gap-1 px-2 md:px-2 px-3 py-2 md:py-1 text-left font-bold text-sm md:text-xs",
-            isDark ? "text-white/80" : "text-black/80"
-          )}
-          data-testid={`category-toggle-${categoryId}`}
-        >
-          {isExpanded ? (
-            <ChevronDown className="w-4 h-4 md:w-3 md:h-3" />
-          ) : (
-            <ChevronRight className="w-4 h-4 md:w-3 md:h-3" />
-          )}
-          <span>{title}</span>
-          <span className="text-muted-foreground">({displayCount})</span>
-        </button>
-        {isExpanded && (
-          <div className="ml-2">{friendsList.map(renderFriendItem)}</div>
-        )}
-      </div>
-    );
-  };
-
-  const renderPendingRequestItem = (request: PendingFriendRequest) => {
-    const requester = request.requester;
-
-    return (
-      <div
-        key={request.id}
-        className={cn(
-          "w-full flex items-center gap-2 md:gap-2 gap-3 px-2 md:px-2 px-3 py-2 md:py-1",
-          "hover:bg-black/5 dark:hover:bg-white/5"
-        )}
-        data-testid={`pending-request-${requester.id}`}
-      >
-        <div className="relative flex-shrink-0">
-          <Avatar 
-            className="w-10 h-10 md:w-8 md:h-8 border border-border"
-            isNftVerified={!!requester.nftPfpContract}
-          >
-            <AvatarImage src={requester.profilePicture || undefined} />
-            <AvatarFallback className="text-xs md:text-[10px] bg-muted">
-              {getInitials(requester.username)}
-            </AvatarFallback>
-          </Avatar>
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm md:text-xs font-medium truncate">{requester.username || "Unknown"}</div>
-          <div className="text-xs md:text-[10px] text-muted-foreground">wants to be your buddy</div>
-        </div>
-        <div className="flex items-center gap-2 md:gap-1">
-          <RetroButton
-            size="sm"
-            onClick={() => acceptFriendMutation.mutate(requester.id)}
-            disabled={acceptFriendMutation.isPending}
-            className="p-1 min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0 md:h-6 md:w-6"
-            data-testid={`button-accept-${requester.id}`}
-          >
-            <Check className="w-4 h-4 md:w-3 md:h-3 text-green-500" />
-          </RetroButton>
-          <RetroButton
-            size="sm"
-            onClick={() => rejectFriendMutation.mutate(requester.id)}
-            disabled={rejectFriendMutation.isPending}
-            className="p-1 min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0 md:h-6 md:w-6"
-            data-testid={`button-reject-${requester.id}`}
-          >
-            <X className="w-4 h-4 md:w-3 md:h-3 text-red-500" />
-          </RetroButton>
-        </div>
-      </div>
-    );
-  };
-
-  const renderPendingRequests = () => {
-    if (pendingRequests.length === 0) return null;
-
-    const isExpanded = expandedCategories.has("pending");
-
-    return (
-      <div className="mb-1">
-        <button
-          onClick={() => toggleCategory("pending")}
-          className={cn(
-            "w-full flex items-center gap-1 px-2 md:px-2 px-3 py-2 md:py-1 text-left font-bold text-sm md:text-xs",
-            isDark ? "text-yellow-400" : "text-yellow-600"
-          )}
-          data-testid="category-toggle-pending"
-        >
-          {isExpanded ? (
-            <ChevronDown className="w-4 h-4 md:w-3 md:h-3" />
-          ) : (
-            <ChevronRight className="w-4 h-4 md:w-3 md:h-3" />
-          )}
-          <span>Friend Requests</span>
-          <span className="text-muted-foreground">({pendingRequests.length})</span>
-        </button>
-        {isExpanded && (
-          <div className="ml-2">{pendingRequests.map(renderPendingRequestItem)}</div>
-        )}
-      </div>
-    );
-  };
-
-  const renderSuggestedBuddyItem = (buddy: User) => {
-    return (
-      <div
-        key={buddy.id}
-        className={cn(
-          "w-full flex items-center gap-2 md:gap-2 gap-3 px-2 md:px-2 px-3 py-2 md:py-1",
-          "hover:bg-black/5 dark:hover:bg-white/5"
-        )}
-        data-testid={`suggested-buddy-${buddy.id}`}
-      >
-        <div className="relative flex-shrink-0">
-          <Avatar 
-            className="w-10 h-10 md:w-8 md:h-8 border border-border"
-            isNftVerified={!!buddy.nftPfpContract}
-          >
-            <AvatarImage src={buddy.profilePicture || undefined} />
-            <AvatarFallback className="text-xs md:text-[10px] bg-muted">
-              {getInitials(buddy.username)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="absolute -bottom-0.5 -right-0.5">
-            <StatusIndicator status={buddy.status as any || "offline"} size="sm" />
-          </div>
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm md:text-xs font-medium truncate">{buddy.username || "Unknown"}</div>
-          {buddy.awayMessage && (
-            <div className="text-xs md:text-[10px] text-muted-foreground truncate italic">
-              {buddy.awayMessage}
+  return <aside className="ape-chat__sidebar" aria-label="Inbox and contacts">
+    <div className="ape-chat__sidebar-head">
+      <div className="ape-chat__eyebrow">Your corner of the chain</div>
+      <h1 className="ape-chat__section-title">Messages</h1>
+      <label className="ape-chat__search">
+        <Search className="ape-chat__search-icon" size={16} aria-hidden="true" />
+        <input type="search" placeholder="Search people, groups..." aria-label="Search conversations and contacts" value={search} onChange={e => setSearch(e.target.value)} data-testid="input-buddy-search" />
+      </label>
+    </div>
+    <div className="ape-chat__tabs" role="group" aria-label="Conversation filters">
+      {(["all", "people", "groups"] as const).map(tab => <button key={tab} className={`ape-chat__tab ${filter === tab ? "is-active" : ""}`} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab === "all" ? "All" : tab === "people" ? "People" : "Groups"}</button>)}
+    </div>
+    <div className="ape-chat__inbox-actions">
+      <button onClick={props.onOpenUserSearch} data-testid="button-add-buddy"><UserPlus size={14} /> Add</button>
+      <button onClick={props.onOpenGroupChat} data-testid="button-group-chat"><Plus size={14} /> Group</button>
+      <button onClick={props.onOpenTokenGated} data-testid="button-token-gated"><Shield size={14} /> Gated</button>
+      <button onClick={props.onOpenDirectory} data-testid="button-user-directory"><Users size={14} /> Explore</button>
+    </div>
+    <div className="ape-chat__inbox-scroll">
+      {(isError || friendsError || requestsError) && <div className="ape-chat__empty" role="alert">Could not load {isError ? "conversations" : friendsError ? "contacts" : "requests"}. <button onClick={() => { refetch(); retryFriends(); retryRequests(); }}>Try again</button></div>}
+      {isLoading && <p className="ape-chat__empty" role="status">Loading conversations…</p>}
+      {!!pending?.length && filter !== "groups" && <section aria-label="Connection requests">
+        <h2 className="ape-chat__list-label">Connection requests · {pending.length}</h2>
+        {pending.filter(r => matchesUser(r.requester)).map(request => renderPerson(request.requester, "request"))}
+      </section>}
+      <div className="ape-chat__list-label"><span>Recent conversations</span><span>{visible.length} chats</span></div>
+      <div className="ape-chat__conversation-list">
+        {visible.map(conversation => {
+          const other = conversation.participants.find(p => p.userId !== user?.id)?.user;
+          const selected = props.selectedConversationId === conversation.id || (!conversation.isGroup && other?.id === props.selectedUserId);
+          const date = new Date(conversation.lastMessageAt);
+          return <button key={conversation.id} className={`ape-chat__conversation ${selected ? "is-selected" : ""}`}
+            aria-current={selected ? "true" : undefined} onClick={() => openConversation(conversation)} data-testid={`button-conversation-${conversation.id}`}>
+            <div className="ape-chat__avatar-wrap">
+              {conversation.isGroup ? <div className="ape-chat__avatar ape-chat__avatar--small group-avatar">{conversation.isTokenGated ? <Shield size={20} /> : <Users size={20} />}</div> : <MemberAvatar user={other} className="ape-chat__avatar--small" />}
+              {!conversation.isGroup && <i className={`ape-chat__presence ${other?.status === "online" ? "" : other?.status === "away" ? "ape-chat__presence--away" : "ape-chat__presence--offline"}`} />}
             </div>
-          )}
-        </div>
-        <RetroButton
-          size="sm"
-          onClick={() => addFriendMutation.mutate(buddy.id)}
-          disabled={addFriendMutation.isPending}
-          className="p-1 min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0 md:h-6"
-          data-testid={`button-add-buddy-${buddy.id}`}
-        >
-          <UserPlus className="w-4 h-4 md:w-3 md:h-3" />
-        </RetroButton>
-      </div>
-    );
-  };
-
-  const renderGroupChats = () => {
-    if (groupConversations.length === 0) return null;
-
-    const isExpanded = expandedCategories.has("groups");
-
-    return (
-      <div className="mb-1">
-        <button
-          onClick={() => toggleCategory("groups")}
-          className={cn(
-            "w-full flex items-center gap-1 px-2 md:px-2 px-3 py-2 md:py-1 text-left font-bold text-sm md:text-xs",
-            isDark ? "text-blue-400" : "text-blue-600"
-          )}
-          data-testid="category-toggle-groups"
-        >
-          {isExpanded ? (
-            <ChevronDown className="w-4 h-4 md:w-3 md:h-3" />
-          ) : (
-            <ChevronRight className="w-4 h-4 md:w-3 md:h-3" />
-          )}
-          <MessageCircle className="w-4 h-4 md:w-3 md:h-3" />
-          <span>Group Chats</span>
-          <span className="text-muted-foreground">({groupConversations.length})</span>
-        </button>
-        {isExpanded && (
-          <div className="ml-2">
-            {groupConversations.map((conv) => {
-              const otherParticipants = conv.participants
-                .filter(p => p.userId !== user?.id)
-                .map(p => p.user);
-              const title = conv.name || otherParticipants.map(u => u.username).join(", ");
-              const isSelected = selectedConversationId === conv.id;
-
-              return (
-                <button
-                  key={conv.id}
-                  onClick={() => onSelectGroupChat?.(conv)}
-                  className={cn(
-                    "w-full flex items-center gap-2 px-3 md:px-2 py-3 md:py-1.5 rounded-sm transition-colors",
-                    isSelected
-                      ? isDark ? "bg-[#3a3a3a]" : "bg-[#d0d0d0]"
-                      : isDark ? "hover:bg-[#2a2a2a]" : "hover:bg-[#e8e8e8]"
-                  )}
-                  data-testid={`button-group-${conv.id}`}
-                >
-                  <div className="flex -space-x-1">
-                    {otherParticipants.slice(0, 2).map((p) => (
-                      <Avatar 
-                        key={p.id}
-                        className="w-6 h-6 border border-background"
-                      >
-                        <AvatarImage src={p.profilePicture || undefined} />
-                        <AvatarFallback className="text-[8px] bg-muted">
-                          {getInitials(p.username)}
-                        </AvatarFallback>
-                      </Avatar>
-                    ))}
-                    {otherParticipants.length > 2 && (
-                      <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center text-[8px] border border-background">
-                        +{otherParticipants.length - 2}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0 text-left">
-                    <div className="text-sm md:text-xs font-medium truncate">{title}</div>
-                    <div className="text-xs md:text-[10px] text-muted-foreground">
-                      {otherParticipants.length + 1} members
-                    </div>
-                  </div>
-                  {(conv.unreadCount ?? 0) > 0 && (
-                    <div 
-                      className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#1D3FE7] text-white text-[10px] font-bold flex items-center justify-center"
-                      data-testid={`unread-count-${conv.id}`}
-                    >
-                      {(conv.unreadCount ?? 0) > 99 ? "99+" : conv.unreadCount}
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderSuggestedBuddies = () => {
-    if (suggestedBuddies.length === 0) return null;
-
-    const isExpanded = expandedCategories.has("suggested");
-
-    return (
-      <div className="mb-1">
-        <button
-          onClick={() => toggleCategory("suggested")}
-          className={cn(
-            "w-full flex items-center gap-1 px-2 md:px-2 px-3 py-2 md:py-1 text-left font-bold text-sm md:text-xs",
-            isDark ? "text-purple-400" : "text-purple-600"
-          )}
-          data-testid="category-toggle-suggested"
-        >
-          {isExpanded ? (
-            <ChevronDown className="w-4 h-4 md:w-3 md:h-3" />
-          ) : (
-            <ChevronRight className="w-4 h-4 md:w-3 md:h-3" />
-          )}
-          <Sparkles className="w-4 h-4 md:w-3 md:h-3" />
-          <span>Suggested Buddies</span>
-          <span className="text-muted-foreground">({suggestedBuddies.length})</span>
-        </button>
-        {isExpanded && (
-          <div className="ml-2">{suggestedBuddies.map(renderSuggestedBuddyItem)}</div>
-        )}
-      </div>
-    );
-  };
-
-  return (
-    <RetroWindow
-      title={`Buddy List - ${user?.username || "Guest"}`}
-      icon={<ApeIcon size="sm" />}
-      showControls={false}
-      className="h-full flex flex-col"
-    >
-      <div className="flex flex-col h-full">
-        <div className={cn(
-          "p-2 md:p-2 p-3 border-b",
-          isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
-        )}>
-          <div className="flex items-center gap-2 mb-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 md:w-3 md:h-3 text-muted-foreground" />
-              <RetroInput
-                type="search"
-                placeholder="Search buddies..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 md:pl-7 text-sm md:text-[11px] h-10 md:h-auto"
-                data-testid="input-buddy-search"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-4 gap-1">
-            <RetroButton
-              size="sm"
-              onClick={onOpenUserSearch}
-              className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0"
-              data-testid="button-add-buddy"
-            >
-              <UserPlus className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[9px] leading-tight truncate">Add</span>
-            </RetroButton>
-            <RetroButton
-              size="sm"
-              onClick={onOpenGroupChat}
-              className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0"
-              data-testid="button-group-chat"
-            >
-              <Users className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[9px] leading-tight truncate">Group</span>
-            </RetroButton>
-            <RetroButton
-              size="sm"
-              onClick={onOpenTokenGated}
-              className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0"
-              data-testid="button-token-gated"
-            >
-              <Shield className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[9px] leading-tight truncate">Gated</span>
-            </RetroButton>
-            <RetroButton
-              size="sm"
-              onClick={onOpenDirectory}
-              className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0"
-              data-testid="button-user-directory"
-            >
-              <Users className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[9px] leading-tight truncate">Directory</span>
-            </RetroButton>
-          </div>
-        </div>
-
-        <div className={cn(
-          "flex-1 overflow-y-auto retro-scrollbar",
-          isDark ? "bg-[#1a1a1a]" : "bg-white"
-        )}>
-          {renderPendingRequests()}
-          {renderGroupChats()}
-          {renderCategory("Online", "online", onlineFriends)}
-          {renderCategory("Offline", "offline", offlineFriends)}
-          {renderSuggestedBuddies()}
-        </div>
-
-        <div className={cn(
-          "p-2 md:p-2 p-3 border-t flex items-center gap-2 md:gap-2 gap-3",
-          isDark ? "border-[#404040] bg-[#2a2a2a]" : "border-[#c0c0c0] bg-[#f0f0f0]"
-        )}>
-          <div className="relative">
-            <Avatar 
-              className="w-10 h-10 md:w-8 md:h-8 border border-border"
-              isNftVerified={!!user?.nftPfpContract}
-            >
-              <AvatarImage src={user?.profilePicture || undefined} />
-              <AvatarFallback className="text-xs md:text-[10px] bg-muted">
-                {getInitials(user?.username)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="absolute -bottom-0.5 -right-0.5">
-              <StatusIndicator status={user?.status as any || "online"} size="sm" />
-            </div>
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm md:text-xs font-bold truncate">{user?.username || "Guest"}</div>
-            {user?.awayMessage && (
-              <div className="text-xs md:text-[10px] text-muted-foreground truncate italic">
-                {user.awayMessage}
+            <div className="ape-chat__conversation-main">
+              <div className="ape-chat__conversation-top">
+                <span className="ape-chat__conversation-name">{conversationName(conversation, user?.id)}</span>
+                <time className="ape-chat__conversation-time" dateTime={Number.isNaN(+date) ? undefined : date.toISOString()}>{Number.isNaN(+date) ? "" : date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>
               </div>
-            )}
-          </div>
-          <RetroButton
-            size="sm"
-            onClick={onOpenProfile}
-            className="min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0"
-            data-testid="button-open-profile"
-            title="Settings"
-          >
-            <Settings className="w-4 h-4 md:w-3 md:h-3" />
-          </RetroButton>
-          <RetroButton
-            size="sm"
-            onClick={logout}
-            className="min-h-[36px] min-w-[36px] md:min-h-0 md:min-w-0"
-            data-testid="button-logout"
-            title="Logout"
-          >
-            <LogOut className="w-4 h-4 md:w-3 md:h-3" />
-          </RetroButton>
-        </div>
+              <div className="ape-chat__conversation-bottom">
+                <span className="ape-chat__conversation-preview">{messagePreview(conversation)}</span>
+                {!!conversation.unreadCount && <span className="ape-chat__unread" aria-label={`${conversation.unreadCount} unread messages`}>{conversation.unreadCount > 99 ? "99+" : conversation.unreadCount}</span>}
+              </div>
+            </div>
+          </button>;
+        })}
       </div>
-    </RetroWindow>
-  );
+      {!isLoading && !isError && visible.length === 0 && <p className="ape-chat__empty">{search ? "No matching conversations." : filter === "groups" ? "No groups yet. Create a group to bring your people together." : "Your next conversation starts here. Add a contact or explore the directory."}</p>}
+      {!!friendsWithoutChat.length && <section aria-label="Contacts">
+        <h2 className="ape-chat__list-label">Contacts</h2>{friendsWithoutChat.map(f => renderPerson(f.friend))}
+      </section>}
+      {filter !== "groups" && !!suggested?.filter(matchesUser).length && <section aria-label="Suggested contacts">
+        <h2 className="ape-chat__list-label">Discover people</h2>{suggested.filter(matchesUser).map(person => renderPerson(person, "add"))}
+      </section>}
+    </div>
+    <div className="ape-chat__sidebar-foot">
+      <span><i className="ape-chat__presence" />{friends.filter(f => f.friend.status === "online").length} contacts online</span>
+      <div className="flex items-center gap-1">
+        <button className="ape-chat__icon-button" aria-label="Edit your profile" title="Profile settings" onClick={props.onOpenProfile} data-testid="button-open-profile"><Settings size={16} /></button>
+        <button className="ape-chat__icon-button" aria-label="Sign out" title="Sign out" onClick={logout} data-testid="button-logout"><LogOut size={16} /></button>
+      </div>
+    </div>
+  </aside>;
 }

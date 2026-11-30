@@ -1,7 +1,7 @@
-# Ape Instant Messenger
+# ApeChain Chat
 
 ## Overview
-Ape Instant Messenger is a nostalgic AOL Instant Messenger-style chat application built for the Web3 era on ApeChain. It combines the beloved retro AIM aesthetic with modern Web3 functionality including wallet-based authentication, crypto tipping, and NFT profile pictures.
+ApeChain Chat is a wallet-authenticated messenger for the ApeChain ecosystem. Its main messenger and sign-in page use the approved ApeChain/Rolodex-inspired responsive branding. Existing messaging, tipping, group chats, and profile dialogs remain connected to the same services.
 
 ## Tech Stack
 - **Frontend**: React, TypeScript, Vite, Tailwind CSS, Shadcn UI components
@@ -62,13 +62,13 @@ Ape Instant Messenger is a nostalgic AOL Instant Messenger-style chat applicatio
    - Known collections defined in `shared/collections.ts`
 
 ## Design Guidelines
-- **ApeChain Brand Colors**: Primary Blue (#1D3FE7), Dark Blue (#142B99), Light Blue (#E8EDFF)
-- **Typography**: DM Sans for body text, DM Mono for code, Comic Neue for away messages
-- Strict retro 90s AIM aesthetic with beveled borders
-- Title bar gradients using ApeChain blue
-- 3D button effects with proper pressed states
-- Light/dark mode support while maintaining retro feel and brand colors
-- Color distribution: 46% blue, 29% white, 20% gray, 5% accent
+- **Main app branding**: Electric Blue (#0054FA), Navy (#030A21), Deep Navy (#020315), Pale Blue (#E2F0FF), Sky (#8DBBFF).
+- **Typography**: Self-hosted Manuka Bold for uppercase display headings, DM Sans for body text, DM Mono for metadata.
+- Preserve the approved responsive inbox/conversation/context layout and mobile inbox-to-thread navigation.
+- Branded styles are scoped to `.ape-chat`; the existing retro components remain available for legacy surfaces.
+- Dark is the initial brand theme; explicitly saved light/dark preferences and specialty conversation themes remain supported.
+- Rolodex is a read-only brand reference and potential future integration partner, not a live data source. Do not invent shared communities or profile facts.
+- `chat.apechain.com` is a future intended domain; do not change domains or publishing as part of visual updates.
 
 ## API Endpoints
 - `POST /api/auth/login` - Login with wallet address

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
@@ -11,13 +11,17 @@ import { TipModal } from "@/components/TipModal";
 import { GroupChatModal } from "@/components/GroupChatModal";
 import { TokenGatedChatModal } from "@/components/TokenGatedChatModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ChatBrand } from "@/components/chat/ChatBrand";
+import { MemberAvatar } from "@/components/chat/MemberAvatar";
+import { ConversationContext } from "@/components/chat/ConversationContext";
+import { displayName } from "@/lib/chatPresentation";
+import "@/styles/apechain-chat.css";
 import { ApeIcon } from "@/components/retro/AIMIcon";
 import { RetroButton } from "@/components/retro/RetroButton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { useToast } from "@/hooks/use-toast";
-import { cn } from "@/lib/utils";
 import { initializeAudioOnUserInteraction } from "@/lib/notificationSounds";
 import type { User, ConversationWithDetails } from "@shared/schema";
 import { Code, HelpCircle, Users, MessageSquare } from "lucide-react";
@@ -32,7 +36,6 @@ export default function Messenger() {
   const { user, isAuthenticated, isLoading, hasSession, loginPending, isConnected: walletConnected } = useAuth();
   const { theme } = useTheme();
   const { toast } = useToast();
-  const isDark = theme === "dark";
   
   // Fetch user preferences for notification sounds
   const { data: userPreferences } = useQuery<UserPreferences>({
@@ -57,6 +60,7 @@ export default function Messenger() {
   const [showGroupChatModal, setShowGroupChatModal] = useState(false);
   const [showTokenGatedModal, setShowTokenGatedModal] = useState(false);
   const [tipRecipientId, setTipRecipientId] = useState<string | null>(null);
+  const [showContext, setShowContext] = useState(false);
   
   // Mobile view state: 'buddies' or 'chat'
   const [mobileView, setMobileView] = useState<'buddies' | 'chat'>('buddies');
@@ -117,9 +121,9 @@ export default function Messenger() {
     }
   }, [user]);
 
-  const { data: conversations = [], isLoading: conversationsLoading } = useQuery<ConversationWithDetails[]>({
+  const { data: conversations = [] } = useQuery<ConversationWithDetails[]>({
     queryKey: ["/api/conversations"],
-    queryFn: getQueryFn({ on401: "returnNull" }),
+    queryFn: getQueryFn({ on401: "throw" }),
     enabled: !!user,
     refetchInterval: wsConnected ? 30000 : 5000, // Longer polling when WebSocket is connected
   });
@@ -174,6 +178,7 @@ export default function Messenger() {
     setSelectedConversation(null);
     // Switch back to buddies view on mobile
     setMobileView('buddies');
+    setShowContext(false);
   };
 
   const handleGroupCreated = (conversation: ConversationWithDetails) => {
@@ -183,19 +188,28 @@ export default function Messenger() {
     setMobileView('chat');
   };
 
+  const handleSelectConversation = (conversation: ConversationWithDetails) => {
+    if (!conversation.isGroup) {
+      const other = conversation.participants.find(p => p.userId !== user?.id)?.user;
+      if (other) handleSelectUser(other);
+      return;
+    }
+    setSelectedUser(null);
+    setSelectedConversation(conversation);
+    markConversationAsRead(conversation.id);
+    setMobileView('chat');
+  };
+
   // Show loading only while authentication is actively in progress
   const isAuthenticating = walletConnected && !user && !hasSession;
   const showLoading = loginPending || isAuthenticating;
   
-  if (showLoading) {
+  if (showLoading || isLoading || !user) {
     return (
-      <div className={cn(
-        "h-screen flex items-center justify-center",
-        isDark ? "bg-[#1a1a1a]" : "bg-[#c0c0c0]"
-      )}>
+      <div className="ape-chat h-screen flex items-center justify-center">
         <div className="text-center">
           <ApeIcon size="xl" className="mx-auto mb-4 animate-pulse" />
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          <p className="text-sm text-muted-foreground" role="status">Opening your conversations…</p>
         </div>
       </div>
     );
@@ -206,28 +220,24 @@ export default function Messenger() {
     : conversations
         .flatMap((c) => c.participants.map((p) => p.user))
         .find((u) => u.id === tipRecipientId) || null;
+  const activeConversation = conversations.find(c => c.id === selectedConversation?.id) || selectedConversation;
+  const activeRecipient = activeConversation?.participants.find(p => p.userId === selectedUser?.id)?.user || selectedUser;
 
   return (
-    <div className={cn(
-      "h-screen flex flex-col",
-      isDark ? "bg-[#2a2a2a]" : "bg-[#c0c0c0]"
-    )}>
-      <header className={cn(
-        "flex items-center justify-between gap-2 px-3 py-2 border-b-2",
-        isDark
-          ? "bg-[#1a1a1a] border-[#404040] text-white"
-          : "bg-[#e0e0e0] border-[#808080] text-black"
-      )}>
-        <div className="flex items-center gap-2">
-          <ApeIcon size="sm" />
-          <span className="text-sm font-bold">Ape Instant Messenger</span>
+    <div className={`ape-chat ${mobileView === "chat" ? "is-thread-open" : ""}`} data-theme={theme}>
+      <div className="ape-chat__shell">
+      <header className="ape-chat__topbar">
+        <ChatBrand />
+        <div className="ape-chat__top-middle">
+          <span className="ape-chat__chain-pill"><i className={`ape-chat__network-dot ${wsConnected ? "" : "is-reconnecting"}`} />{wsConnected ? "Connected" : "Reconnecting…"}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="ape-chat__top-actions">
           <RetroButton
             variant="ghost"
             size="sm"
             onClick={() => navigate("/docs")}
             title="API Documentation"
+            aria-label="API documentation"
             data-testid="link-docs-header"
           >
             <Code className="w-3 h-3" />
@@ -235,63 +245,24 @@ export default function Messenger() {
           <RetroButton
             variant="ghost"
             size="sm"
-            onClick={() => window.open("https://docs.useglyph.io", "_blank")}
+            onClick={() => window.open("https://docs.useglyph.io", "_blank", "noopener,noreferrer")}
             title="Help"
+            aria-label="Wallet help"
             data-testid="button-help"
           >
             <HelpCircle className="w-3 h-3" />
           </RetroButton>
           <ThemeToggle />
+          <button className="ape-chat__self" onClick={() => setShowProfileModal(true)} aria-label="Edit your profile">
+            <MemberAvatar user={user} className="ape-chat__avatar--small" />
+            <span className="ape-chat__self-copy"><strong>{displayName(user)}</strong><span>{user.status}</span></span>
+          </button>
         </div>
       </header>
-
-      {/* Mobile bottom navigation */}
-      <div className={cn(
-        "md:hidden flex border-t-2",
-        isDark ? "border-[#404040] bg-[#1a1a1a]" : "border-[#808080] bg-[#e0e0e0]"
-      )}>
-        <button
-          onClick={() => setMobileView('buddies')}
-          className={cn(
-            "flex-1 flex flex-col items-center gap-1 py-3 transition-colors",
-            mobileView === 'buddies'
-              ? isDark ? "bg-aim-blue/20 text-aim-blue" : "bg-aim-blue/10 text-aim-darkBlue"
-              : "text-muted-foreground"
-          )}
-          data-testid="button-mobile-buddies"
-        >
-          <Users className="w-5 h-5" />
-          <span className="text-xs font-medium">Buddies</span>
-        </button>
-        <button
-          onClick={() => setMobileView('chat')}
-          className={cn(
-            "flex-1 flex flex-col items-center gap-1 py-3 transition-colors",
-            mobileView === 'chat'
-              ? isDark ? "bg-aim-blue/20 text-aim-blue" : "bg-aim-blue/10 text-aim-darkBlue"
-              : "text-muted-foreground"
-          )}
-          data-testid="button-mobile-chat"
-        >
-          <MessageSquare className="w-5 h-5" />
-          <span className="text-xs font-medium">Chat</span>
-        </button>
-      </div>
-
-      <div className="flex-1 flex min-h-0">
-        {/* Buddy List - hidden on mobile when viewing chat */}
-        <div className={cn(
-          "md:w-64 md:flex-shrink-0 md:border-r-2 border-inherit md:block",
-          mobileView === 'buddies' ? "flex-1" : "hidden"
-        )}>
+      <div className="ape-chat__workspace">
           <BuddyList
             onSelectUser={handleSelectUser}
-            onSelectGroupChat={(conversation) => {
-              setSelectedUser(null);
-              setSelectedConversation(conversation);
-              markConversationAsRead(conversation.id);
-              setMobileView('chat');
-            }}
+            onSelectGroupChat={handleSelectConversation}
             onOpenProfile={() => setShowProfileModal(true)}
             onOpenUserSearch={() => setShowUserSearch(true)}
             onOpenGroupChat={() => setShowGroupChatModal(true)}
@@ -300,20 +271,26 @@ export default function Messenger() {
             selectedUserId={selectedUser?.id}
             selectedConversationId={selectedConversation?.id}
           />
-        </div>
-
-        {/* Chat Window - hidden on mobile when viewing buddies */}
-        <div className={cn(
-          "md:flex-1 md:flex md:flex-col min-w-0",
-          mobileView === 'chat' ? "flex-1 flex flex-col" : "hidden md:flex"
-        )}>
+        <section className="ape-chat__thread" aria-label="Active conversation">
           <ChatWindow
-            recipient={selectedUser}
-            conversation={selectedConversation}
+            key={selectedUser?.id || activeConversation?.id || "empty"}
+            recipient={activeRecipient}
+            conversation={activeConversation}
             onClose={handleCloseChat}
             onOpenTipModal={handleOpenTipModal}
+            appearance="apechain"
+            onOpenDetails={() => setShowContext(true)}
           />
-        </div>
+        </section>
+        <ConversationContext currentUser={user} recipient={activeRecipient} conversation={activeConversation}
+          conversations={conversations} onSelectConversation={handleSelectConversation} onSelectUser={handleSelectUser}
+          isOpen={showContext} onClose={() => setShowContext(false)} />
+      </div>
+      <nav className="ape-chat__mobile-bottom" aria-label="Messenger navigation">
+        <button className={mobileView === "buddies" ? "is-active" : ""} onClick={() => setMobileView("buddies")} data-testid="button-mobile-buddies"><MessageSquare size={18} />Inbox</button>
+        <button onClick={() => setShowGroupChatModal(true)}><Users size={18} />New group</button>
+        <button onClick={() => setShowUserDirectory(true)}><Users size={18} />Explore</button>
+      </nav>
       </div>
 
       <ProfileModal

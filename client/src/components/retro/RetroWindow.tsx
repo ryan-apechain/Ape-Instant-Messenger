@@ -12,6 +12,7 @@ interface RetroWindowProps {
   onMaximize?: () => void;
   showControls?: boolean;
   icon?: ReactNode;
+  hideTitleBar?: boolean;
 }
 
 export function RetroWindow({
@@ -23,6 +24,7 @@ export function RetroWindow({
   onMaximize,
   showControls = true,
   icon,
+  hideTitleBar = false,
 }: RetroWindowProps) {
   const { theme } = useTheme();
   const isDark = theme === "dark";
@@ -35,7 +37,7 @@ export function RetroWindow({
         className
       )}
     >
-      <div
+      {!hideTitleBar && <div
         className={cn(
           "flex items-center justify-between gap-2 px-2 py-1 text-white select-none",
           isDark ? "title-bar-gradient-dark" : "title-bar-gradient"
@@ -70,14 +72,15 @@ export function RetroWindow({
                 onClick={onClose}
                 className="w-5 h-5 flex items-center justify-center bg-[#c0c0c0] border border-t-white border-l-white border-b-[#808080] border-r-[#808080] hover:brightness-105 active:border-t-[#808080] active:border-l-[#808080] active:border-b-white active:border-r-white"
                 data-testid="button-close"
+                aria-label={`Close ${title}`}
               >
                 <X className="w-3 h-3 text-black" />
               </button>
             )}
           </div>
         )}
-      </div>
-      <div className="flex-1 overflow-hidden">{children}</div>
+      </div>}
+      <div className="retro-window-content flex-1 overflow-hidden">{children}</div>
     </div>
   );
 }

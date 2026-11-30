@@ -55,7 +55,7 @@ export function RetroButton({
 
   return (
     <button
-      className={cn(baseStyles, sizeStyles[size], variantStyles[variant], className)}
+      className={cn("retro-button", `retro-button--${variant}`, baseStyles, sizeStyles[size], variantStyles[variant], className)}
       disabled={disabled}
       {...props}
     >
