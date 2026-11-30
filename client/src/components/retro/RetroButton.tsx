@@ -1,5 +1,6 @@
 import { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { hasButtonLabel } from "@/lib/buttonPresentation";
 import { useTheme } from "@/contexts/ThemeContext";
 
 interface RetroButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -52,10 +53,19 @@ export function RetroButton({
         : "text-black/80 hover:bg-black/10"
     ),
   };
+  const usesHolographicBorder = variant !== "ghost" && size !== "icon" && hasButtonLabel(children);
 
   return (
     <button
-      className={cn("retro-button", `retro-button--${variant}`, baseStyles, sizeStyles[size], variantStyles[variant], className)}
+      className={cn(
+        "retro-button",
+        `retro-button--${variant}`,
+        usesHolographicBorder && "holo-border",
+        baseStyles,
+        sizeStyles[size],
+        variantStyles[variant],
+        className
+      )}
       disabled={disabled}
       {...props}
     >

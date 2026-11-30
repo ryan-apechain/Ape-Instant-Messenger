@@ -94,3 +94,47 @@ test("landing sign-in actions stay on one line with a touch-friendly target", ()
   assert.ok(parseFloat(headerButton.get("min-height") || "0") >= 44);
   assert.equal(declarations(landingCSS, ".ape-chat.ape-chat--landing").get("overflow-x"), "clip");
 });
+
+test("holographic borders are decorative and use the official gradient", () => {
+  const edge = declarations(globalCSS, ".holo-border::before");
+  assert.equal(edge.get("pointer-events"), "none");
+  assert.equal(edge.get("position"), "absolute");
+  assert.equal(edge.get("inset"), "0");
+  let gradient = "";
+  globalCSS.walkAtRules("supports", rule => {
+    rule.walkDecls("background", declaration => {
+      if (declaration.parent?.type === "rule" && declaration.parent.selector === ".holo-border::before") {
+        gradient = declaration.value.toUpperCase();
+      }
+    });
+  });
+  for (const stop of ["#A281FF 10%", "#EB8280 33%", "#EBBF9A 66%", "#89D0FF 90%"]) {
+    assert.ok(gradient.includes(stop), `Missing official stop ${stop}`);
+  }
+});
+
+test("holographic hover respects disabled controls and reduced motion", () => {
+  let enhanced = false;
+  let reduced = false;
+  globalCSS.walkRules(rule => {
+    if (rule.selector.startsWith(".holo-border:hover")) {
+      assert.ok(rule.selector.includes(":focus-visible"));
+      for (const selector of rule.selector.split(",")) {
+        assert.ok(selector.includes(":not(:disabled)"));
+        assert.ok(selector.includes(':not([aria-disabled="true"])'));
+      }
+      enhanced = true;
+    }
+  });
+  globalCSS.walkAtRules("media", rule => {
+    if (rule.params === "(prefers-reduced-motion: reduce)") {
+      rule.walkDecls("transition-duration", declaration => {
+        if (declaration.parent?.type === "rule" && declaration.parent.selector === ".holo-border::before") {
+          reduced = parseFloat(declaration.value) <= .01;
+        }
+      });
+    }
+  });
+  assert.ok(enhanced);
+  assert.ok(reduced);
+});

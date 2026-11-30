@@ -47,7 +47,7 @@ export default function Landing() {
         <p>The conversation doesn’t end when you leave an app. A home for your friends, your communities, and whatever you’re building next.</p>
         <div className="landing-cta">
           <WalletConnectButton testIdSuffix="hero" size="lg" />
-          <a href="#features" data-testid="button-learn-more">Get to know Chat <ArrowRight size={17} /></a>
+          <a href="#features" className="holo-border" data-testid="button-learn-more">Get to know Chat <ArrowRight size={17} /></a>
         </div>
         <p className="landing-signin-note">{loginPending ? "Confirm the request in your wallet to continue." : "Connect your wallet, set up your profile, and start a conversation."}</p>
         <div className="landing-wordmark" aria-hidden="true"><img src="/brand/ape-mark.svg" alt="" /><span>More connection.<br />Less noise.</span></div>
@@ -63,7 +63,7 @@ export default function Landing() {
       </section>
       <section className="landing-developers">
         <div><span className="ape-chat__eyebrow">For the ecosystem</span><h2>Make the next connection.</h2><p>Building something on ApeChain? Explore the tools for adding conversations to your experience.</p></div>
-        <a href="/docs" className="ape-chat__profile-action" data-testid="button-view-docs">Explore the API <ArrowRight size={17} /></a>
+        <a href="/docs" className="ape-chat__profile-action holo-border" data-testid="button-view-docs">Explore the API <ArrowRight size={17} /></a>
       </section>
     </main>
     <footer className="landing-footer"><ChatBrand /><span>Built on ApeChain. Made for your people.</span><a href="/docs">API documentation</a><a href="https://apechain.com" target="_blank" rel="noreferrer">ApeChain.com <ArrowRight size={13} /></a></footer>

@@ -447,3 +447,52 @@ a:focus-visible {
     border-color: #1a1a1a #404040 #404040 #1a1a1a;
   }
 }
+
+/*
+ * Restrained ApeChain holographic edge for labeled actions only.
+ * The pseudo-element is purely decorative and never changes hit-area geometry.
+ */
+.holo-border {
+  position: relative;
+  isolation: isolate;
+}
+
+.holo-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 1px solid rgba(137, 208, 255, .58);
+  border-radius: inherit;
+  opacity: .76;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+@supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
+  .holo-border::before {
+    border-color: transparent;
+    background: linear-gradient(
+      110deg,
+      #A281FF 10%,
+      #EB8280 33%,
+      #EBBF9A 66%,
+      #89D0FF 90%
+    ) border-box;
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+}
+
+.holo-border:hover:not(:disabled):not([aria-disabled="true"])::before,
+.holo-border:focus-visible:not(:disabled):not([aria-disabled="true"])::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-border::before {
+    transition-duration: .01ms;
+  }
+}
