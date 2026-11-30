@@ -2,6 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ApeChain Chat typography and button tokens — desktop targets follow the supplied point-size guide. */
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/DM-Sans-400-700-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DM Mono";
+  src: url("/fonts/DM-Mono-400-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DM Mono";
+  src: url("/fonts/DM-Mono-500-latin.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Manuka Font - ApeChain Brand Headlines */
 @font-face {
   font-family: 'Manuka';
@@ -14,6 +39,19 @@
 /* APECHAIN BRAND THEME - LIGHT MODE */
 /* Primary Palette: ApeChain Blue (46%), White (29%), Gray (20%), Accent (5%) */
 :root {
+  --brand-blue: #0054fa;
+  --brand-ink: #020315;
+  --brand-pale: #e2f0ff;
+  --brand-white: #ffffff;
+  --font-display: "Manuka", Impact, sans-serif;
+  --font-body: "DM Sans", sans-serif;
+  --type-navigation: clamp(1.375rem, 2.407vw, 2.167rem); /* 26pt / 34.67px */
+  --type-h1: clamp(4.75rem, 14.815vw, 13.333rem); /* 160pt / 213.33px */
+  --type-h2: clamp(3.5rem, 8.148vw, 7.333rem); /* 88pt / 117.33px */
+  --type-h3: 1.5rem; /* 18pt / 24px */
+  --type-eyebrow: 1.333rem; /* 16pt / 21.33px */
+  --type-body: 1.333rem; /* 16pt / 21.33px */
+  --type-button: 1.833rem; /* 22pt / 29.33px */
   --button-outline: rgba(0,0,0, .10);
   --badge-outline: rgba(0,0,0, .05);
   --opaque-button-border-intensity: -8;
@@ -168,6 +206,106 @@
 
   body {
     @apply font-sans antialiased bg-background text-foreground;
+    font-family: var(--font-body);
+    font-weight: 400;
+  }
+
+  h1, h2 {
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+
+  h3 {
+    font-family: var(--font-body);
+    font-weight: 700;
+  }
+
+  p {
+    font-family: var(--font-body);
+    font-size: var(--type-body);
+    font-weight: 400;
+    line-height: 1.65;
+  }
+}
+
+.retro-button {
+  font-family: var(--font-display);
+  font-size: var(--type-button);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  border-radius: 4px;
+  min-height: 44px;
+}
+
+.retro-button.retro-button--primary {
+  color: var(--brand-white);
+  background: var(--brand-blue);
+  background-image: none;
+  border: 1px solid var(--brand-blue);
+  box-shadow: none;
+}
+
+.retro-button.retro-button--primary:hover:not(:disabled) {
+  background: #174fe0;
+  border-color: #174fe0;
+}
+
+.retro-button.retro-button--default {
+  color: hsl(var(--foreground));
+  background: transparent;
+  background-image: none;
+  border: 1px solid currentColor;
+  box-shadow: none;
+}
+
+.retro-button.retro-button--default:hover:not(:disabled) {
+  background: hsl(var(--foreground) / 0.06);
+}
+
+.retro-button:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--brand-blue);
+  outline-offset: 3px;
+}
+
+.brand-button-label {
+  min-height: 44px;
+  border-radius: 4px !important;
+  font-family: var(--font-display);
+  font-size: var(--type-button);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* Shared shadcn text actions follow the same primary/outline brand palette. */
+.brand-button-primary {
+  color: var(--brand-white);
+  background-color: var(--brand-blue);
+  border-color: var(--brand-blue);
+}
+
+.brand-button-primary:hover:not(:disabled) {
+  background-color: #174fe0;
+}
+
+.brand-button-outline {
+  color: inherit;
+  background-color: transparent;
+  border-color: currentColor;
+}
+
+/* Keep responsive tokens after the desktop definitions, independently of
+   route stylesheet import order. Portal buttons inherit the same scale. */
+@media (max-width: 760px) {
+  :root {
+    --type-navigation: clamp(1.125rem, 5.2vw, 1.375rem);
+    --type-h1: clamp(4.25rem, 21vw, 6rem);
+    --type-h2: clamp(3rem, 11vw, 4.5rem);
+    --type-h3: 1.25rem;
+    --type-eyebrow: 1rem;
+    --type-body: 1rem;
+    --type-button: 1.375rem;
   }
 }
 

@@ -1,14 +1,10 @@
 @import "./chat-conversation.css";
 @import "./chat-landing.css";
 
-@font-face { font-family: "DM Sans"; src: url("/fonts/DM-Sans-400-700-latin.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
-@font-face { font-family: "DM Mono"; src: url("/fonts/DM-Mono-400-latin.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: "DM Mono"; src: url("/fonts/DM-Mono-500-latin.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
-
 .ape-chat {
-  --ape-bg: #030a21; --ape-deep: #020315; --ape-panel: #07112d; --ape-panel-hi: #0b1839;
-  --ape-line: rgba(141,187,255,.14); --ape-line-strong: rgba(141,187,255,.25);
-  --ape-blue: #0054fa; --ape-sky: #8dbbff; --ape-ink: #e2f0ff; --ape-muted: #91a7cb;
+  --ape-bg: #020315; --ape-deep: #020315; --ape-panel: #07112d; --ape-panel-hi: #0b1839;
+  --ape-line: rgba(226,240,255,.14); --ape-line-strong: rgba(226,240,255,.25);
+  --ape-blue: #0054fa; --ape-sky: #e2f0ff; --ape-ink: #e2f0ff; --ape-muted: #91a7cb;
   --ape-subtle: #8298bd; --ape-pink: #f2b6e6; --ape-purple: #b9a6ff;
   --background: 227 80% 7%; --foreground: 210 100% 94%; --muted: 224 55% 14%; --muted-foreground: 214 30% 72%;
   --border: 223 45% 20%; --card: 225 70% 10%; --card-foreground: 210 100% 94%;
@@ -110,11 +106,13 @@
 .ape-chat__member-row > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .ape-chat__integration-note { color: var(--ape-subtle); font-size: 11px; line-height: 1.6; }
 .ape-chat__mobile-back, .ape-chat__mobile-bottom, .context-close { display: none; }
-.ape-chat .retro-button { border: 1px solid var(--ape-line-strong); border-radius: 8px; background: var(--ape-panel); background-image: none; color: var(--ape-ink); min-height: 30px; font-weight: 500; transition: background-color 160ms; }
+.ape-chat .retro-button { border: 1px solid var(--ape-line-strong); border-radius: 5px; background: var(--ape-panel); background-image: none; color: var(--ape-ink); min-height: 30px; font: 700 21px/1 var(--font-display); letter-spacing: 0; transition: background-color 160ms; }
 .ape-chat .retro-button:hover { background: var(--ape-panel-hi); }
 .ape-chat .retro-button--ghost { border-color: transparent; background: transparent; }
+.ape-chat .retro-button--default { color: var(--ape-ink); background: transparent; border-color: var(--ape-line-strong); }
 .ape-chat .retro-button--primary { background: var(--ape-blue); border-color: rgba(141,187,255,.3); color: #fff; }
 .ape-chat .retro-button--primary:hover { background: #1766ff; }
+.ape-chat .brand-button-label { min-height: 30px; border-radius: 5px !important; font: 700 21px/1 var(--font-display); letter-spacing: 0; }
 
 @media (max-width: 1199px) {
   .ape-chat__workspace { grid-template-columns: 286px minmax(0,1fr); }

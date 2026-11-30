@@ -62,8 +62,10 @@ ApeChain Chat is a wallet-authenticated messenger for the ApeChain ecosystem. It
    - Known collections defined in `shared/collections.ts`
 
 ## Design Guidelines
-- **Main app branding**: Electric Blue (#0054FA), Navy (#030A21), Deep Navy (#020315), Pale Blue (#E2F0FF), Sky (#8DBBFF).
-- **Typography**: Self-hosted Manuka Bold for uppercase display headings, DM Sans for body text, DM Mono for metadata.
+- **Authoritative core palette**: Blue `#0054FA`, Deep Navy `#020315`, Pale Blue `#E2F0FF`, White `#FFFFFF`, from the user's supplied ApeCoin styleguide.
+- **Typography**: Use the authentic user-supplied, self-hosted Manuka Bold (not the old Test Manuka assets) and self-hosted DM Sans. The styleguide's desktop type targets are in points: navigation Manuka Bold 26pt; H1 Manuka Bold 160pt; H2 Manuka Bold 88pt; H3 DM Sans Bold 18pt; eyebrows DM Sans Bold 16pt; body DM Sans Regular 16pt; buttons Manuka Bold 22pt.
+- Use responsive scaling for smaller screens. Dense chat controls/headings and metadata retain compact, readable sizes; do not apply oversized marketing H1/H2 sizes to every messenger heading. DM Mono remains appropriate for technical addresses/code/metadata, not brand eyebrows or ordinary descriptive copy.
+- **Buttons**: Manuka Bold labels, filled blue with white text for primary actions, transparent/light-outline secondary actions, modest corner rounding, and accessible focus/hover/disabled states. Preserve compact icon-only controls and touch targets.
 - Preserve the approved responsive inbox/conversation/context layout and mobile inbox-to-thread navigation.
 - Branded styles are scoped to `.ape-chat`; the existing retro components remain available for legacy surfaces.
 - Dark is the initial brand theme; explicitly saved light/dark preferences and specialty conversation themes remain supported.
