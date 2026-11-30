@@ -1,277 +1,62 @@
 # ape-im-sdk-react
 
-React SDK for **Ape Instant Messenger** - Add nostalgic AOL-style chat functionality to your ApeChain dApp with a single line of code.
-
-## Features
-
-- 💬 **Popup Chat Widget** - Floating chat bubble with full messenger interface
-- 🔐 **Wallet Authentication** - Connect via MetaMask, WalletConnect, or any injected wallet
-- 🎨 **Retro AIM Aesthetic** - Classic 90s AOL Instant Messenger design
-- 🖼️ **NFT Profile Pictures** - Use your ApeChain NFTs as avatars
-- 💰 **Crypto Tipping** - Send APE tokens directly in chat
-- 🔒 **Token-Gated Chats** - Create exclusive group chats for token holders
-- 📱 **Real-time Messaging** - WebSocket-powered instant delivery
-- 🎭 **Rich Content** - Emoji reactions, GIFs, stickers, voice messages
-- 🌙 **Dark Mode** - Full light/dark theme support
-
-## Installation
-
-```bash
-npm install ape-im-sdk-react
-# or
-yarn add ape-im-sdk-react
-# or
-pnpm add ape-im-sdk-react
-```
-
-## Requirements
-
-- **React 18+**
-- **Glyph Wallet** - Ape IM requires [Glyph](https://useglyph.io) for wallet authentication
-- Ape IM API endpoint (defaults to `https://www.apeinstantmessenger.com`)
-
-## Quick Start
-
-Add the chat widget to your app with just a few lines:
+ApeChain messaging SDK. **2.0.0-rc.1 is prepared locally and not yet published.**
 
 ```tsx
-import { ApeIMProvider, ChatWidget } from 'ape-im-sdk-react';
-import 'ape-im-sdk-react/styles.css';
+import { createApeIMClient, ApeIMProvider, ChatWidget } from "ape-im-sdk-react";
+import "ape-im-sdk-react/styles.css";
+
+const client = createApeIMClient({
+  apiUrl: CHAT_API_BASE,
+  partnerId: PUBLIC_PARTNER_ID
+});
 
 function App() {
   return (
-    <ApeIMProvider>
+    <ApeIMProvider
+      client={client}
+      getAddress={() => address}
+      signMessage={message => wallet.signMessage({message})}
+    >
       <YourApp />
-      <ChatWidget position="bottom-right" />
+      <ChatWidget />
     </ApeIMProvider>
   );
 }
 ```
 
-That's it! Your users can now click the floating chat bubble to open the messenger.
+React 18+ is a peer dependency. No provider injection, reverse proxy, Vite dependency exclusions, or internal browser-storage access is required. An explicit EIP-1193 `provider` prop is also supported. Browser origins must be provisioned and the user/community must have server-side partner grants.
 
-## Next.js / SSR Support
+## Public interfaces
 
-The ChatWidget component is fully SSR-compatible and will only render on the client. For Next.js apps, you can use it directly:
+- `createApeIMClient`: shared instance-scoped typed REST client and socket transport.
+- `client.connect({getAddress,signMessage,getChainId?})`, `disconnect`, `dispose`.
+- `client.getSessionToken()`, `getSession()`, `subscribeSession(callback)`.
+- `client.on(type, callback)`, `subscribe(callback)`, `getConnectionState()`.
+- `useApeIM`, `useConversations`, `useChat`, `useApeIMEvents`, `useMedia`.
+- `ConversationList`, `Thread`, `Composer`, `FriendCategories`, `UserAvatar`, `MessageContent`, `ChatWidget`.
+- Typed conversations, messages, account/profile, wallet lookup/start-DM, friends/categories, media, poll, and structured-error methods. `request<T>("/api/...", options)` supports the other documented API operations.
 
-```tsx
-// pages/_app.tsx or app/layout.tsx
-import { ApeIMProvider, ChatWidget } from 'ape-im-sdk-react';
-import 'ape-im-sdk-react/styles.css';
+`useConversations` exposes loading/error state, start-DM, create-group, and refetch. `useChat` exposes messages, participants, typing, loading/error state, send, react, and mark-read. Hooks share the client's one socket and resynchronize on reconnect without recurring list polling.
 
-function MyApp({ Component, pageProps }) {
-  return (
-    <ApeIMProvider>
-      <Component {...pageProps} />
-      <ChatWidget position="bottom-right" />
-    </ApeIMProvider>
-  );
-}
-```
+## Migration from 1.0.5
 
-The widget automatically handles server-side rendering by returning `null` during SSR and hydrating properly on the client.
+Version 2 separates public `User` from authenticated `Account`, uses ISO strings for wire dates, and sends requests to additive `/api/v1` endpoints with `{error:{code,message}}` failures. Legacy `/api` routes and the widget remain supported. The canonical fields are `profilePicture`, `xUsername`, and `telegramUsername`; undocumented aliases are not promised.
 
-## Configuration
+SDK credentials stay in memory only. Do not read or recreate `ape_im_sdk_session` or persist tokens elsewhere. Use the same client instance inside and outside React; each client has its own session. Show `user.walletAddress` so the authenticated primary wallet is clear. Smart-wallet and owner accounts are not automatically merged.
 
-### Session security
+Use `client.upload`, `sendAttachment`, `fetchMedia`, or `useMedia`. Relative media is resolved against the configured API base. Private objects still require membership and are never turned into public cacheable attachments or token-bearing URLs.
 
-The main app uses an HttpOnly, Secure (in production), SameSite=Strict session
-cookie. Its browser JavaScript never receives the session token.
+DM removal hides only your inbox entry; group removal leaves the room. The other participants' history is not deleted. Categories persist server-side and sync across devices.
 
-Embedded SDK sessions use bearer headers for compatibility with external hosts.
-The SDK keeps that token only in memory, never in localStorage or sessionStorage,
-and removes previously saved SDK tokens on mount. Users must reconnect after a
-page reload. Do not persist the `sessionToken` returned by the SDK yourself.
-In-memory bearer tokens can still be accessed by scripts executing in the host
-page; host applications should enforce a restrictive script CSP and continue
-escaping untrusted content.
+## Full contract and release notes
 
-### ApeIMProvider Props
+- Runtime schema: `GET /api/contracts/v1/openapi.json`.
+- Runtime guide: `GET /api/contracts/v1/guide`.
+- Packed contract: `ape-im-sdk-react/openapi.json`.
+- Packed guide: `ape-im-sdk-react/partner-guide.md`.
+- Source guide: `docs/partner-integration.md`, including the 15-section partner-feedback matrix, scoped credential provisioning, real-time protocol, and retest checklist.
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `apiUrl` | `string` | `https://www.apeinstantmessenger.com` | API endpoint |
-| `theme` | `'light' \| 'dark' \| 'system'` | `'system'` | Color theme |
-| `onConnect` | `(user: User) => void` | - | Callback when user connects |
-| `onDisconnect` | `() => void` | - | Callback when user disconnects |
+Partner credentials are **server-only** and are never passed to this provider. CORS is not authorization. Current session/challenge/rate/socket state is single-process; this release candidate requires one application instance with sticky routing, not independent scale-out instances. See the guide's runtime boundary.
 
-### ChatWidget Props
-
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `position` | `'bottom-right' \| 'bottom-left'` | `'bottom-right'` | Widget position |
-| `offset` | `{ x: number, y: number }` | `{ x: 20, y: 20 }` | Offset from corner |
-| `defaultOpen` | `boolean` | `false` | Start with widget open |
-| `bubbleSize` | `number` | `60` | Size of the chat bubble |
-| `zIndex` | `number` | `9999` | CSS z-index |
-
-## Hooks
-
-### useApeIM
-
-Access authentication state and methods:
-
-```tsx
-import { useApeIM } from 'ape-im-sdk-react';
-
-function MyComponent() {
-  const { 
-    user,           // Current user object
-    isConnected,    // Boolean connection state
-    isLoading,      // Loading state
-    connect,        // Connect wallet function
-    disconnect,     // Disconnect function
-    openWidget,     // Open the chat widget
-    closeWidget,    // Close the chat widget
-  } = useApeIM();
-
-  return (
-    <button onClick={connect}>
-      {isConnected ? user.username : 'Connect'}
-    </button>
-  );
-}
-```
-
-### useConversations
-
-Access user's conversations:
-
-```tsx
-import { useConversations } from 'ape-im-sdk-react';
-
-function ConversationList() {
-  const { 
-    conversations,  // Array of conversations
-    isLoading,
-    startConversation,  // Start new DM
-    createGroup,        // Create group chat
-  } = useConversations();
-
-  return (
-    <ul>
-      {conversations.map(conv => (
-        <li key={conv.id}>{conv.name}</li>
-      ))}
-    </ul>
-  );
-}
-```
-
-### useChat
-
-Access chat functionality for a specific conversation:
-
-```tsx
-import { useChat } from 'ape-im-sdk-react';
-
-function ChatRoom({ conversationId }) {
-  const {
-    messages,
-    sendMessage,
-    isTyping,
-    participants,
-  } = useChat(conversationId);
-
-  return (
-    <div>
-      {messages.map(msg => (
-        <div key={msg.id}>{msg.content}</div>
-      ))}
-    </div>
-  );
-}
-```
-
-## Styling
-
-The SDK includes default retro AIM styling. Import the CSS:
-
-```tsx
-import 'ape-im-sdk-react/styles.css';
-```
-
-### Custom Theming
-
-Override CSS variables to customize:
-
-```css
-:root {
-  --ape-im-primary: #1D3FE7;
-  --ape-im-primary-dark: #142B99;
-  --ape-im-accent: #E8EDFF;
-  --ape-im-bubble-user: #1D3FE7;
-  --ape-im-bubble-other: #e5e5e5;
-}
-```
-
-## TypeScript
-
-Full TypeScript support with exported types:
-
-```tsx
-import type { 
-  User, 
-  Message, 
-  Conversation,
-  ChatWidgetProps,
-  ApeIMProviderProps,
-} from 'ape-im-sdk-react';
-```
-
-## API Documentation
-
-For complete API documentation, visit: https://www.apeinstantmessenger.com/docs
-
-## Publishing to npm
-
-To publish the SDK to npm:
-
-```bash
-# Navigate to the SDK package
-cd packages/sdk-react
-
-# Install dependencies
-npm install
-
-# Build the package
-npm run build
-
-# Login to npm (if not already)
-npm login
-
-# Publish to npm
-npm publish --access public
-```
-
-### Versioning
-
-Before publishing a new version, update the version in `package.json`:
-
-```bash
-# Patch release (1.0.0 -> 1.0.1)
-npm version patch
-
-# Minor release (1.0.0 -> 1.1.0)
-npm version minor
-
-# Major release (1.0.0 -> 2.0.0)
-npm version major
-```
-
-## Development
-
-```bash
-# Install dependencies
-npm install
-
-# Build with watch mode for development
-npm run dev
-
-# Build for production
-npm run build
-```
-
-## License
-
-MIT © Ape IM Team
+Builds produce CJS, ESM, declarations, styles, and contract files. Package publication and production deployment remain explicit user actions.

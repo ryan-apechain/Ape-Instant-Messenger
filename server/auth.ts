@@ -6,7 +6,7 @@ import crypto from "crypto";
 const authChallenges = new Map<string, { challenge: string; expiresAt: number }>();
 
 // Store for authenticated sessions (wallet address -> session info)
-const sessions = new Map<string, { userId: string; walletAddress: string; expiresAt: number }>();
+const sessions = new Map<string, AuthSession>();
 
 export interface AuthSession {
   userId: string;
@@ -16,12 +16,12 @@ export interface AuthSession {
 }
 
 // Generate a random challenge for the user to sign
-export function generateAuthChallenge(walletAddress: string): string {
+export function generateAuthChallenge(walletAddress: string, partnerId?: string): string {
   if (!isAddress(walletAddress, { strict: false })) throw new Error("Invalid wallet address");
-  const challenge = `Sign this message to authenticate with Ape Instant Messenger.\n\nWallet: ${walletAddress.toLowerCase()}\nChain ID: ${AUTH_CHAIN_ID}\nNonce: ${crypto.randomBytes(16).toString("hex")}\nTimestamp: ${Date.now()}`;
+  const challenge = `Sign this message to authenticate with Ape Instant Messenger.\n\nWallet: ${walletAddress.toLowerCase()}\nChain ID: ${AUTH_CHAIN_ID}\nAudience: ${partnerId || "first-party"}\nNonce: ${crypto.randomBytes(16).toString("hex")}\nTimestamp: ${Date.now()}`;
   
   // Store challenge with 5 minute expiry
-  authChallenges.set(walletAddress.toLowerCase(), {
+  authChallenges.set(`${walletAddress.toLowerCase()}:${partnerId || ""}`, {
     challenge,
     expiresAt: Date.now() + 5 * 60 * 1000,
   });
@@ -32,9 +32,10 @@ export function generateAuthChallenge(walletAddress: string): string {
 // Verify the signed message and create a session
 export async function verifyAuthSignature(
   walletAddress: string,
-  signature: string
+  signature: string,
+  partnerId?: string,
 ): Promise<{ valid: boolean; sessionToken?: string; error?: string }> {
-  const key = walletAddress.toLowerCase();
+  const key = `${walletAddress.toLowerCase()}:${partnerId || ""}`;
   const stored = authChallenges.get(key);
   
   if (!stored) {

@@ -4,160 +4,68 @@ import type { Message, User, MessageFormatting, ChatContextValue } from '../type
 import { mergeMessages } from '../data';
 
 export function useChat(conversationId: string | null): ChatContextValue {
-  const { apiUrl, sessionToken, user } = useApeIM();
+  const { client, sessionToken, user } = useApeIM();
   const [messages, setMessages] = useState<Message[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isTyping, setIsTyping] = useState<User[]>([]);
   const [participants, setParticipants] = useState<User[]>([]);
-  const wsRef = useRef<WebSocket | null>(null);
-  const typingTimeoutsRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
-
+  const [isTyping, setIsTyping] = useState<User[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const epoch = useRef(0);
   useEffect(() => {
-    setMessages([]);
-    setParticipants([]);
-    setIsTyping([]);
+    const current = ++epoch.current;
+    const timeouts = new Map<string, ReturnType<typeof setTimeout>>();
+    let revoked = false;
+    setMessages([]); setParticipants([]); setIsTyping([]); setError(null);
     if (!conversationId || !sessionToken) { setIsLoading(false); return; }
-    let cancelled = false;
-
-    const fetchMessages = async () => {
+    const load = async () => {
+      if (revoked) return;
       setIsLoading(true);
       try {
-        const res = await fetch(`${apiUrl}/api/conversations/${conversationId}/messages`, {
-          headers: { 'X-Session-Token': sessionToken }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (!cancelled) setMessages(prev => mergeMessages(prev, data.messages || data));
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
+        const [page, conversation] = await Promise.all([client.messages(conversationId), client.getConversation(conversationId)]);
+        if (current !== epoch.current) return;
+        setMessages(previous => mergeMessages(previous, page.messages));
+        setParticipants(conversation.participants.map(p => p.user).filter(Boolean));
+        setError(null);
+      } catch (cause) { if (current === epoch.current) setError(cause instanceof Error ? cause : new Error('Chat request failed')); }
+      finally { if (current === epoch.current) setIsLoading(false); }
+    };
+    const unsubscribe = client.subscribe(event => {
+      if (revoked) return;
+      if (event.type === 'resync') void load();
+      if (event.type === 'message' && event.data.conversationId === conversationId) setMessages(previous => mergeMessages(previous, event.data));
+      if (event.type === 'typing' && event.data.conversationId === conversationId && event.data.user && event.data.user.id !== user?.id) {
+        const typing = event.data.user;
+        setIsTyping(previous => [...previous.filter(u => u.id !== typing.id), typing]);
+        clearTimeout(timeouts.get(typing.id));
+        timeouts.set(typing.id, setTimeout(() => { setIsTyping(previous => previous.filter(u => u.id !== typing.id)); timeouts.delete(typing.id); }, 3000));
       }
-    };
-
-    const fetchParticipants = async () => {
-      try {
-        const res = await fetch(`${apiUrl}/api/conversations/${conversationId}`, {
-          headers: { 'X-Session-Token': sessionToken }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (!cancelled) setParticipants(data.participants?.map((p: { user: User }) => p?.user).filter(Boolean) || []);
-        }
-      } catch (err) {
-        console.error('Failed to fetch participants:', err);
+      if (event.type === 'conversation_updated' && event.data.conversation.id === conversationId) {
+        setParticipants(event.data.conversation.participants.map(p => p.user));
+        if (event.data.conversation.lastMessage) setMessages(previous => mergeMessages(previous, event.data.conversation.lastMessage));
       }
-    };
-
-    fetchMessages();
-    fetchParticipants();
-    return () => { cancelled = true; };
-  }, [conversationId, apiUrl, sessionToken]);
-
-  useEffect(() => {
-    if (!sessionToken) return;
-
-    const wsUrl = apiUrl.replace(/^http/, 'ws') + '/ws';
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'auth', sessionToken }));
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        
-        if (data.type === 'message' && data.data?.conversationId === conversationId) {
-          setMessages(prev => mergeMessages(prev, data.data));
-        }
-        
-        if (data.type === 'typing' && data.data?.conversationId === conversationId) {
-          const typingUser = data.data.user;
-          if (typingUser && typingUser.id !== user?.id) {
-            setIsTyping(prev => {
-              if (prev.find(u => u.id === typingUser.id)) return prev;
-              return [...prev, typingUser];
-            });
-            
-            const existingTimeout = typingTimeoutsRef.current.get(typingUser.id);
-            if (existingTimeout) clearTimeout(existingTimeout);
-            
-            const timeout = setTimeout(() => {
-              setIsTyping(prev => prev.filter(u => u.id !== typingUser.id));
-              typingTimeoutsRef.current.delete(typingUser.id);
-            }, 3000);
-            
-            typingTimeoutsRef.current.set(typingUser.id, timeout);
-          }
-        }
-      } catch (err) {
-        console.error('WebSocket message parse error:', err);
+      if (event.type === 'membership_revoked' && event.data.conversationId === conversationId) {
+        revoked = true; epoch.current++; timeouts.forEach(clearTimeout);
+        setMessages([]); setParticipants([]); setIsTyping([]); setIsLoading(false); setError(new Error('Conversation access revoked'));
       }
-    };
-
-    return () => {
-      ws.close();
-      typingTimeoutsRef.current.forEach(timeout => clearTimeout(timeout));
-      typingTimeoutsRef.current.clear();
-    };
-  }, [apiUrl, sessionToken, conversationId, user?.id]);
+      if (event.type === 'conversation_removed' && event.data.conversationId === conversationId && event.data.userId === user?.id) {
+        revoked = true; epoch.current++; timeouts.forEach(clearTimeout);
+        setMessages([]); setParticipants([]); setIsTyping([]); setIsLoading(false);
+      }
+    });
+    void load();
+    return () => { epoch.current++; unsubscribe(); timeouts.forEach(clearTimeout); };
+  }, [client, sessionToken, conversationId, user?.id]);
 
   const sendMessage = useCallback(async (content: string, formatting?: MessageFormatting) => {
-    if (!conversationId || !sessionToken) throw new Error('Not ready to send');
-
-    const res = await fetch(`${apiUrl}/api/conversations/${conversationId}/messages`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        'X-Session-Token': sessionToken 
-      },
-      body: JSON.stringify({ content, formatting })
-    });
-
-    if (!res.ok) throw new Error('Failed to send message');
-    const data = await res.json();
-    setMessages(prev => mergeMessages(prev, data));
-  }, [apiUrl, sessionToken, conversationId]);
-
-  const sendReaction = useCallback(async (messageId: string, emoji: string) => {
-    if (!sessionToken) throw new Error('Not authenticated');
-
-    await fetch(`${apiUrl}/api/messages/${messageId}/reactions`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        'X-Session-Token': sessionToken 
-      },
-      body: JSON.stringify({ emoji })
-    });
-  }, [apiUrl, sessionToken]);
-
-  const markAsRead = useCallback(async () => {
-    if (!conversationId || !sessionToken) return;
-
-    await fetch(`${apiUrl}/api/conversations/${conversationId}/read`, {
-      method: 'POST',
-      headers: { 'X-Session-Token': sessionToken }
-    });
-  }, [apiUrl, sessionToken, conversationId]);
-
-  const sendTypingIndicator = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN && conversationId) {
-      wsRef.current.send(JSON.stringify({ 
-        type: 'typing', 
-        conversationId 
-      }));
-    }
-  }, [conversationId]);
-
-  return {
-    messages,
-    isLoading,
-    sendMessage,
-    sendReaction,
-    isTyping,
-    participants,
-    markAsRead,
-  };
+    if (!conversationId) throw new Error('Select a conversation first');
+    const current = epoch.current;
+    const message = await client.sendMessage(conversationId, content, formatting);
+    if (current === epoch.current) setMessages(previous => mergeMessages(previous, message));
+  }, [client, conversationId]);
+  const sendReaction = useCallback(async (id: string, emoji: string) => { await client.react(id, emoji); }, [client]);
+  const markAsRead = useCallback(() => {
+    if (conversationId) void client.markRead(conversationId).catch(cause => setError(cause instanceof Error ? cause : new Error('Unable to mark messages read')));
+  }, [client, conversationId]);
+  const sendTyping = useCallback(() => { if (conversationId) client.sendTyping(conversationId); }, [client, conversationId]);
+  return { messages, participants, isTyping, isLoading, error, sendMessage, sendReaction, markAsRead, sendTyping };
 }

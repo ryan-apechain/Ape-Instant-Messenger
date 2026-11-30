@@ -106,6 +106,7 @@ export const conversationParticipants = pgTable("conversation_participants", {
   userId: varchar("user_id", { length: 255 }).notNull().references(() => users.id, { onDelete: "cascade" }),
   joinedAt: timestamp("joined_at").defaultNow().notNull(),
   lastReadAt: timestamp("last_read_at"),
+  hiddenAt: timestamp("hidden_at"), // Personal DM inbox visibility; never deletes history.
   lastTokenValidatedAt: timestamp("last_token_validated_at"), // For token-gated chats
 }, (table) => ({
   pk: primaryKey({ columns: [table.conversationId, table.userId] }),

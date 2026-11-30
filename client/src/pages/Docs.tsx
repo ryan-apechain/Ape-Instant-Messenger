@@ -174,6 +174,14 @@ export default function Docs() {
 
         <main className="ml-56 flex-1 p-8 max-w-4xl">
           <div className="prose prose-sm dark:prose-invert max-w-none">
+            <aside className="mb-6 rounded-lg border border-blue-400/30 bg-blue-500/10 p-4 text-sm" aria-label="Partner integration documentation">
+              <strong>Partner integrations — SDK 2.0 release candidate</strong>
+              <p className="my-2">Use the versioned partner contract and integration guide for wallet adapters, server-side access controls, private media, and real-time events. The examples below are legacy reference material.</p>
+              <div className="flex flex-wrap gap-4">
+                <a href="/api/contracts/v1/guide" target="_blank" rel="noopener noreferrer">Partner integration guide</a>
+                <a href="/api/contracts/v1/openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI v1 schema</a>
+              </div>
+            </aside>
             {activeSection === "getting-started" && (
               <RetroWindow title="Getting Started" showControls={false}>
                 <div className={cn("p-6", isDark ? "bg-[#2a2a2a]" : "bg-white")}>

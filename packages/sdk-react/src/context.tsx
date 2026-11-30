@@ -1,193 +1,96 @@
-import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
-import type { ApeIMContextValue, User, ApeIMProviderProps } from './types';
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
+import type { ApeIMContextValue, ApeIMProviderProps, WalletProvider } from './types';
+import { createApeIMClient } from './client';
 
 const ApeIMContext = createContext<ApeIMContextValue | null>(null);
 
-export function ApeIMProvider({ 
-  children, 
-  apiUrl = 'https://www.apeinstantmessenger.com', 
-  theme = 'system',
-  onConnect,
-  onDisconnect,
-  provider,
-  getAddress,
-  signMessage,
+export function ApeIMProvider({
+  children, apiUrl = 'https://www.apeinstantmessenger.com', partnerId, client: suppliedClient,
+  theme = 'system', onConnect, onDisconnect, provider, getAddress, signMessage,
 }: ApeIMProviderProps) {
-  const [user, setUser] = useState<User | null>(null);
-  const [sessionToken, setSessionToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const client = useMemo(() => suppliedClient || createApeIMClient({ apiUrl, partnerId }), [suppliedClient, apiUrl, partnerId]);
+  const [session, setSession] = useState(() => client.getSession());
+  const [isLoading, setIsLoading] = useState(false);
   const [isWidgetOpen, setIsWidgetOpen] = useState(false);
-  const connectionEpoch = useRef(0);
-
-  const normalizedApiUrl = apiUrl.endsWith('/') ? apiUrl.slice(0, -1) : apiUrl;
+  // Callback-only adapters represent their own wallet. Do not read, query, or
+  // subscribe to an unrelated browser extension unless a provider was supplied.
+  const selected = useMemo<WalletProvider | undefined>(() => {
+    if (provider) return provider;
+    if (getAddress && signMessage) return undefined;
+    const injected = typeof window !== 'undefined' ? window.ethereum as any : undefined;
+    return injected?.providerMap?.get?.('glyph') ||
+      injected?.providers?.find((candidate: any) => candidate.isGlyph) || injected;
+  }, [provider, getAddress, signMessage]);
 
   useEffect(() => {
-    // Remove legacy persisted credentials. SDK bearer tokens now live only in memory.
-    try { localStorage.removeItem('ape_im_sdk_session'); } catch { /* Storage may be disabled. */ }
-    setIsLoading(false);
-  }, []);
-
-  const connect = useCallback(async () => {
-    if (typeof window === 'undefined') {
-      console.warn('Ape IM SDK: Cannot connect in SSR environment');
-      return;
-    }
-    
-    const ethereum = (provider || window.ethereum) as any;
-    
-    if (!ethereum && !(getAddress && signMessage)) throw new Error('Supply a wallet provider or getAddress/signMessage adapter.');
-    
-    // Find the Glyph provider - check multiple detection methods
-    let glyphProvider = null;
-    
-    // Method 1: Direct isGlyph flag on ethereum object
-    if (provider || (getAddress && signMessage)) {
-      glyphProvider = ethereum;
-    } else if (ethereum?.isGlyph) {
-      glyphProvider = ethereum;
-    }
-    // Method 2: Check providerMap (EIP-6963 style)
-    else if (ethereum.providerMap?.get?.('glyph')) {
-      glyphProvider = ethereum.providerMap.get('glyph');
-    }
-    // Method 3: Check providers array for Glyph
-    else if (ethereum.providers?.length) {
-      glyphProvider = ethereum.providers.find((p: any) => p.isGlyph);
-    }
-    // Method 4: Mobile in-app browser - if single provider and no MetaMask/Coinbase flags, likely Glyph
-    else if (!ethereum.isMetaMask && !ethereum.isCoinbaseWallet && !ethereum.isBraveWallet && !ethereum.isRabby) {
-      // In mobile Glyph browser, ethereum is Glyph even without isGlyph flag
-      glyphProvider = ethereum;
-    }
-    
-    if (!glyphProvider && !(getAddress && signMessage)) throw new Error('No supported wallet found. Supply an explicit provider.');
-
-    setIsLoading(true);
-    const epoch = ++connectionEpoch.current;
-    try {
-      const accounts = getAddress ? [await getAddress()] : await glyphProvider.request({ 
-        method: 'eth_requestAccounts' 
-      });
-      
-      if (!accounts || accounts.length === 0) {
-        throw new Error('No accounts returned from wallet');
-      }
-      
-      const walletAddress = accounts[0];
-      if (!/^0x[0-9a-fA-F]{40}$/.test(walletAddress)) throw new Error('Invalid wallet address');
-
-      // Step 1: Request auth challenge from server
-      const challengeRes = await fetch(`${normalizedApiUrl}/api/auth/challenge`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress })
-      });
-
-      if (!challengeRes.ok) {
-        const errorText = await challengeRes.text();
-        throw new Error(`Failed to get challenge: ${errorText}`);
-      }
-
-      const { challenge, chainId } = await challengeRes.json();
-      if (glyphProvider) {
-        const connectedChain = await glyphProvider.request({ method: 'eth_chainId' });
-        if (Number(connectedChain) !== chainId) throw new Error(`Switch your wallet to chain ${chainId}`);
-      }
-
-      // Step 2: Sign the challenge message with wallet
-      const signature = signMessage ? await signMessage(challenge) : await glyphProvider.request({
-        method: 'personal_sign',
-        params: [challenge, walletAddress]
-      });
-
-      // Step 3: Verify signature and get session
-      const verifyRes = await fetch(`${normalizedApiUrl}/api/auth/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress, signature, chainId })
-      });
-
-      if (!verifyRes.ok) {
-        const errorText = await verifyRes.text();
-        throw new Error(`Authentication failed: ${errorText}`);
-      }
-
-      const data = await verifyRes.json();
-      if (epoch !== connectionEpoch.current) return;
-      setUser(data.user);
-      setSessionToken(data.sessionToken);
-      onConnect?.(data.user);
-    } catch (err) {
-      console.error('Ape IM SDK: Connection failed:', err);
-      setIsLoading(false);
-      throw err;
-    } finally {
-      setIsLoading(false);
-    }
-  }, [normalizedApiUrl, onConnect, provider, getAddress, signMessage]);
+    try { localStorage.removeItem('ape_im_sdk_session'); } catch { /* Legacy migration only; no credential persistence. */ }
+    setSession(client.getSession());
+    return client.subscribeSession(setSession);
+  }, [client]);
 
   const disconnect = useCallback(() => {
-    connectionEpoch.current++;
-    if (sessionToken) {
-      fetch(`${normalizedApiUrl}/api/auth/logout`, {
-        method: 'POST',
-        headers: { 'X-Session-Token': sessionToken }
-      }).catch(console.error);
-    }
-    setUser(null);
-    setSessionToken(null);
+    void client.disconnect().catch(() => { /* Local credentials are cleared even if offline. */ });
     onDisconnect?.();
-  }, [normalizedApiUrl, sessionToken, onDisconnect]);
+  }, [client, onDisconnect]);
+
+  const connect = useCallback(async () => {
+    if (!(getAddress && signMessage) && !selected) throw new Error('Supply a wallet provider or getAddress/signMessage adapter');
+    setIsLoading(true);
+    try {
+      const user = await client.connect({
+        getAddress: getAddress || (async () => {
+          const accounts = await selected!.request({ method: 'eth_requestAccounts' });
+          if (!Array.isArray(accounts) || typeof accounts[0] !== 'string') throw new Error('Wallet returned no address');
+          return accounts[0];
+        }),
+        signMessage: signMessage || (async message => {
+          const accounts = getAddress ? [await getAddress()] : await selected!.request({ method: 'eth_accounts' }) as string[];
+          return await selected!.request({ method: 'personal_sign', params: [message, accounts[0]] }) as string;
+        }),
+        ...(selected ? { getChainId: async () => Number(await selected.request({ method: 'eth_chainId' })) } : {}),
+      });
+      onConnect?.(user);
+    } finally { setIsLoading(false); }
+  }, [client, selected, getAddress, signMessage, onConnect]);
 
   useEffect(() => {
-    const wallet = provider || (typeof window !== 'undefined' ? window.ethereum : undefined);
     const changed = () => disconnect();
-    wallet?.on?.('accountsChanged', changed);
-    wallet?.on?.('chainChanged', changed);
+    selected?.on?.('accountsChanged', changed);
+    selected?.on?.('chainChanged', changed);
     return () => {
-      wallet?.removeListener?.('accountsChanged', changed);
-      wallet?.removeListener?.('chainChanged', changed);
+      selected?.removeListener?.('accountsChanged', changed);
+      selected?.removeListener?.('chainChanged', changed);
     };
-  }, [provider, disconnect]);
+  }, [selected, disconnect]);
+
+  useEffect(() => {
+    if (!getAddress || !session) return;
+    let active = true;
+    void Promise.resolve().then(getAddress).then(address => {
+      if (active && address.toLowerCase() !== session.user.walletAddress.toLowerCase()) disconnect();
+    }).catch(() => { if (active) disconnect(); });
+    return () => { active = false; };
+  }, [getAddress, session?.sessionToken, disconnect]);
+
+  // Supplied clients can outlive a React tree. An owned client is disconnected
+  // on unmount; no global session singleton or browser storage is used.
+  useEffect(() => () => { if (!suppliedClient) void client.disconnect().catch(() => {}); }, [client, suppliedClient]);
 
   const openWidget = useCallback(() => setIsWidgetOpen(true), []);
   const closeWidget = useCallback(() => setIsWidgetOpen(false), []);
-
-  const value: ApeIMContextValue = {
-    user,
-    isConnected: !!user,
-    isLoading,
-    sessionToken,
-    apiUrl: normalizedApiUrl,
-    theme,
-    connect,
-    disconnect,
-    openWidget,
-    closeWidget,
-    isWidgetOpen,
-  };
-
-  return (
-    <ApeIMContext.Provider value={value}>
-      {children}
-    </ApeIMContext.Provider>
-  );
+  return <ApeIMContext.Provider value={{
+    user: session?.user || null, sessionToken: session?.sessionToken || null,
+    client, isConnected: !!session, isLoading, apiUrl: client.apiUrl, theme,
+    connect, disconnect, openWidget, closeWidget, isWidgetOpen,
+  }}>{children}</ApeIMContext.Provider>;
 }
 
 export function useApeIM(): ApeIMContextValue {
   const context = useContext(ApeIMContext);
-  if (!context) {
-    throw new Error('useApeIM must be used within an ApeIMProvider');
-  }
+  if (!context) throw new Error('useApeIM must be used within an ApeIMProvider');
   return context;
 }
 
 declare global {
-  interface Window {
-    ethereum?: {
-      request: (args: { method: string; params?: unknown[] }) => Promise<string[]>;
-      on: (event: string, callback: (...args: unknown[]) => void) => void;
-      removeListener: (event: string, callback: (...args: unknown[]) => void) => void;
-    };
-  }
+  interface Window { ethereum?: WalletProvider }
 }

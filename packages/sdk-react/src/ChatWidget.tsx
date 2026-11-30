@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApeIM } from './context';
 import { useConversations } from './hooks/useConversations';
 import { useChat } from './hooks/useChat';
 import type { ChatWidgetProps, Conversation, Message } from './types';
 import { conversationName, isMessage } from './data';
+import { UserAvatar, MessageContent } from './components';
 
 // Ape IM logo - hosted on production for consistency across integrations
 const APE_LOGO_URL = 'https://www.apeinstantmessenger.com/favicon.png';
@@ -33,13 +34,27 @@ export function ChatWidget({
   bubbleSize = 60,
   zIndex = 9999,
 }: ChatWidgetProps) {
-  const { user, isConnected, connect, isLoading, isWidgetOpen, openWidget, closeWidget, theme } = useApeIM();
+  const { client, user, isConnected, connect, isLoading, isWidgetOpen, openWidget, closeWidget, theme } = useApeIM();
   const { conversations } = useConversations();
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
-  const { messages, sendMessage, isTyping } = useChat(selectedConversation?.id || null);
+  const { messages, sendMessage, isTyping, error: chatError } = useChat(selectedConversation?.id || null);
   const [messageInput, setMessageInput] = useState('');
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [isMounted, setIsMounted] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const [sending, setSending] = useState(false);
+  const [removingConversation, setRemovingConversation] = useState(false);
+  useEffect(() => {
+    setSelectedConversation(null); setMessageInput(''); setSendError('');
+  }, [user?.id]);
+  useEffect(() => client.subscribe(event => {
+    if ((event.type === 'conversation_removed' && event.data.userId === user?.id) || event.type === 'membership_revoked') {
+      setSelectedConversation(current => current?.id === event.data.conversationId ? null : current);
+    }
+    if (event.type === 'conversation_updated') {
+      setSelectedConversation(current => current?.id === event.data.conversation.id ? event.data.conversation : current);
+    }
+  }), [client, user?.id]);
 
   // Only render after mount to avoid SSR hydration issues
   useEffect(() => {
@@ -56,9 +71,12 @@ export function ChatWidget({
   };
 
   const handleSend = async () => {
-    if (!messageInput.trim() || !selectedConversation) return;
-    await sendMessage(messageInput);
-    setMessageInput('');
+    if (!messageInput.trim() || !selectedConversation || sending) return;
+    setSending(true);
+    setSendError('');
+    try { await sendMessage(messageInput); setMessageInput(''); }
+    catch (cause) { setSendError(cause instanceof Error ? cause.message : 'Message was not sent'); }
+    finally { setSending(false); }
   };
 
   // SSR-safe dark mode detection
@@ -192,8 +210,12 @@ export function ChatWidget({
               }}>
                 Connect your wallet to start chatting
               </p>
+              {sendError && <p role="alert" style={{ color: '#b91c1c', fontSize: 12 }}>{sendError}</p>}
               <button
-                onClick={connect}
+                onClick={() => {
+                  setSendError('');
+                  void connect().catch(cause => setSendError(cause instanceof Error ? cause.message : 'Wallet connection failed'));
+                }}
                 disabled={isLoading}
                 style={{
                   background: 'linear-gradient(135deg, #1D3FE7 0%, #142B99 100%)',
@@ -264,7 +286,7 @@ export function ChatWidget({
                       fontSize: 14,
                       fontWeight: 'bold',
                     }}>
-                       {conversationName(conv, user?.id)[0].toUpperCase()}
+                       <UserAvatar user={conv.participants?.find(p => p?.userId !== user?.id)?.user} />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ 
@@ -313,6 +335,16 @@ export function ChatWidget({
               >
                 ← Back
               </button>
+              <button type="button" disabled={removingConversation} style={{ padding: 8, cursor: 'pointer', background: 'transparent', color: isDark ? '#ddd' : '#333', border: 'none', fontSize: 11 }}
+                onClick={() => {
+                  const id = selectedConversation.id;
+                  setRemovingConversation(true); setSendError('');
+                  void client.removeConversation(id).then(() => setSelectedConversation(current => current?.id === id ? null : current))
+                    .catch(cause => setSendError(cause instanceof Error ? cause.message : 'Conversation could not be removed'))
+                    .finally(() => setRemovingConversation(false));
+                }}>
+                {removingConversation ? 'Removing…' : selectedConversation.isGroup ? 'Leave group' : 'Hide DM'} · Shared history is kept
+              </button>
 
               <div style={{ 
                 flex: 1, 
@@ -344,7 +376,7 @@ export function ChatWidget({
                       fontSize: 13,
                       boxShadow: '1px 1px 2px rgba(0,0,0,0.1)',
                     }}>
-                      {msg.content}
+                      <MessageContent message={msg} />
                     </div>
                   </div>
                 ))}
@@ -359,6 +391,7 @@ export function ChatWidget({
                 )}
               </div>
 
+              {(sendError || chatError) && <p role="alert" style={{ color: '#b91c1c', padding: 8 }}>{sendError || chatError?.message}</p>}
               <div style={{ 
                 display: 'flex', 
                 gap: 8, 
@@ -385,6 +418,7 @@ export function ChatWidget({
                 />
                 <button
                   onClick={handleSend}
+                  disabled={sending || !messageInput.trim()}
                   style={{
                     background: 'linear-gradient(135deg, #1D3FE7 0%, #142B99 100%)',
                     color: 'white',
@@ -396,7 +430,7 @@ export function ChatWidget({
                   }}
                   data-testid="button-send-message"
                 >
-                  Send
+                  {sending ? 'Sending…' : 'Send'}
                 </button>
               </div>
             </>

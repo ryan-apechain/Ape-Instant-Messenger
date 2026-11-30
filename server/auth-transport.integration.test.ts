@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import express from "express";
-import { WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { privateKeyToAccount } from "viem/accounts";
 
 test("real auth routes support cookie restore, WebSocket auth, logout and SDK bearer sessions", async () => {
@@ -30,12 +30,23 @@ test("real auth routes support cookie restore, WebSocket auth, logout and SDK be
   app.use(express.json());
   const server = createServer(app);
   const sockets = new Set<WebSocket>();
+  const otherWebSocket = new WebSocketServer({ noServer: true });
   try {
     await registerRoutes(server, app);
+    server.on("upgrade", (req, socket, head) => {
+      if (req.url === "/vite-hmr") otherWebSocket.handleUpgrade(req, socket, head, ws => ws.send("hot-reload-ready"));
+    });
     globalThis.setInterval = originalInterval;
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address() as { port: number };
     const base = `http://127.0.0.1:${port}`;
+    const hotReload = new WebSocket(base.replace("http", "ws") + "/vite-hmr");
+    sockets.add(hotReload);
+    const hotReloadMessage = once(hotReload, "message");
+    await once(hotReload, "open");
+    assert.equal(String((await hotReloadMessage)[0]), "hot-reload-ready", "chat must leave other WebSocket paths alone");
+    const hotReloadClosed = once(hotReload, "close");
+    hotReload.close(); await hotReloadClosed;
     async function signIn(cookieMode: boolean) {
       const challengeRes = await fetch(`${base}/api/auth/challenge`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -104,7 +115,10 @@ test("real auth routes support cookie restore, WebSocket auth, logout and SDK be
     const sdkMe = await fetch(`${base}/api/users/me`, { headers: { "x-session-token": sdk.sessionToken } });
     assert.equal(sdkMe.status, 200);
     await sdkMe.text();
-    assert.equal((await wsAuth("", "https://sdk-host.example", sdk.sessionToken)).type, "auth_success");
+    // Browser partners must now be explicitly registered. Non-browser bearer
+    // consumers remain supported without an Origin; a random host is denied.
+    assert.equal((await wsAuth("", "https://sdk-host.example", sdk.sessionToken)).type, "auth_error");
+    assert.equal((await wsAuth("", undefined, sdk.sessionToken)).type, "auth_success");
     const sdkLogout = await fetch(`${base}/api/auth/logout`, {
       method: "POST", headers: { "x-session-token": sdk.sessionToken },
     });
@@ -116,6 +130,7 @@ test("real auth routes support cookie restore, WebSocket auth, logout and SDK be
   } finally {
     globalThis.setInterval = originalInterval;
     for (const socket of sockets) socket.terminate();
+    otherWebSocket.close();
     Object.assign(storage, originals);
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

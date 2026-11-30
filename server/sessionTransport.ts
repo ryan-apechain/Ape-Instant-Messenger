@@ -38,8 +38,10 @@ export function clearSessionCookie(res: Response) {
 export function isSameOrigin(req: IncomingMessage): boolean {
   if (!req.headers.origin) return false;
   try {
+    const origin = new URL(req.headers.origin);
+    if (!["http:", "https:"].includes(origin.protocol) || origin.origin !== req.headers.origin) return false;
     // Compare to the actual Host, never a client-supplied forwarded host.
-    return new URL(req.headers.origin).host === req.headers.host;
+    return origin.host === req.headers.host;
   } catch {
     return false;
   }

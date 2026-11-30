@@ -1,15 +1,23 @@
 export interface User {
   id: string;
-  walletAddress: string;
   username: string | null;
   profilePicture: string | null;
-  status: 'online' | 'away' | 'offline';
+  status: 'online' | 'away' | 'busy' | 'offline';
+}
+
+/** Only returned for the authenticated account, never for peers. Dates are ISO strings. */
+export interface Account extends User {
+  walletAddress: string;
+  email: string | null;
   awayMessage: string | null;
   isProfileComplete: boolean;
   readReceiptsEnabled: boolean;
-  twitterHandle: string | null;
-  discordHandle: string | null;
-  createdAt: Date;
+  xUsername: string | null;
+  telegramUsername: string | null;
+  nftPfpContract: string | null;
+  nftPfpTokenId: string | null;
+  linkedWallets: string[] | null;
+  createdAt: string;
 }
 
 export interface Message {
@@ -18,11 +26,11 @@ export interface Message {
   senderId: string;
   content: string;
   formatting: MessageFormatting | null;
-  messageType: 'text' | 'gif' | 'image' | 'sticker' | 'voice' | 'poll';
+  messageType: 'text' | 'gif' | 'image' | 'sticker' | 'feel' | 'voice' | 'poll' | 'tip';
   isEphemeral: boolean;
-  ephemeralExpiresAt: Date | null;
-  readAt: Date | null;
-  createdAt: Date;
+  ephemeralExpiresAt: string | null;
+  readAt: string | null;
+  createdAt: string;
   parentMessageId: string | null;
   replyCount: number;
   sender: User;
@@ -42,8 +50,10 @@ export interface Conversation {
   id: string;
   name: string | null;
   isGroup: boolean;
-  createdAt: Date;
-  lastMessageAt: Date | null;
+  createdAt: string;
+  lastMessageAt: string | null;
+  isTokenGated?: boolean;
+  inviteCode?: string | null;
   participants: ConversationParticipant[];
   lastMessage?: Message;
   unreadCount?: number;
@@ -52,7 +62,7 @@ export interface Conversation {
 export interface ConversationParticipant {
   userId: string;
   conversationId: string;
-  joinedAt: Date;
+  joinedAt: string;
   user: User;
 }
 
@@ -61,7 +71,7 @@ export interface Reaction {
   messageId: string;
   userId: string;
   emoji: string;
-  createdAt: Date;
+  createdAt: string;
   user: User;
 }
 
@@ -71,18 +81,22 @@ export interface Tip {
   senderId: string;
   recipientId: string;
   amount: string;
-  transactionHash: string;
-  createdAt: Date;
+  txHash: string | null;
+  tokenType: string;
+  status: string;
+  createdAt: string;
 }
 
 export interface ApeIMProviderProps {
   children: React.ReactNode;
   apiUrl?: string;
+  partnerId?: string;
+  client?: import('./client').ApeIMClient;
   provider?: WalletProvider;
   getAddress?: () => string | Promise<string>;
   signMessage?: (message: string) => Promise<string>;
   theme?: 'light' | 'dark' | 'system';
-  onConnect?: (user: User) => void;
+  onConnect?: (user: Account) => void;
   onDisconnect?: () => void;
 }
 
@@ -101,7 +115,8 @@ export interface ChatWidgetProps {
 }
 
 export interface ApeIMContextValue {
-  user: User | null;
+  user: Account | null;
+  client: import('./client').ApeIMClient;
   isConnected: boolean;
   isLoading: boolean;
   sessionToken: string | null;
@@ -126,9 +141,47 @@ export interface ConversationsContextValue {
 export interface ChatContextValue {
   messages: Message[];
   isLoading: boolean;
+  error: Error | null;
   sendMessage: (content: string, formatting?: MessageFormatting) => Promise<void>;
   sendReaction: (messageId: string, emoji: string) => Promise<void>;
   isTyping: User[];
   participants: User[];
   markAsRead: () => void;
+  sendTyping: () => void;
 }
+
+export interface FriendCategory { id: string; userId: string; name: string; sortOrder: number }
+export interface Friend { id: string; userId: string; friendId: string; categoryId: string | null; status: string; createdAt: string; friend: User }
+export interface FriendList { friends: Friend[]; categories: FriendCategory[] }
+export interface PendingFriend { id: string; userId: string; friendId: string; status: string; requester: User }
+export interface Poll { id: string; messageId: string; question: string; allowMultiple: boolean; expiresAt: string | null; createdAt: string; totalVotes: number; options: { id: string; label: string; votes: number; votedByMe: boolean }[] }
+export interface Upload { uploadURL: string; objectPath: string; metadata: { name: string; size: number; contentType: string } }
+export interface Session { user: Account; sessionToken: string; expiresAt: number }
+export type ProfileUpdate = Partial<Pick<Account, 'username' | 'email' | 'profilePicture' | 'xUsername' | 'telegramUsername' | 'awayMessage' | 'status' | 'nftPfpContract' | 'nftPfpTokenId' | 'readReceiptsEnabled'>>;
+export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'expired';
+export interface EventData {
+  message: Message;
+  typing: { userId: string; conversationId: string; user?: User };
+  conversation_created: { conversation: Conversation };
+  conversation_updated: { conversation: Conversation };
+  conversation_removed: { conversationId: string; userId: string; hidden?: boolean; left?: boolean };
+  conversation_read: { conversationId: string; unreadCount: number };
+  unread_updated: { conversationId: string; unreadCount: number };
+  friends_updated: FriendList & { pending: PendingFriend[] };
+  categories_updated: FriendList;
+  presence_updated: { user: User };
+  poll_updated: { conversationId: string; messageId: string; poll: Poll };
+  friend_request: { from: User; friendshipId: string };
+  friend_accepted: { by: User; friendshipId: string };
+  friend_removed: { by: string };
+  membership_revoked: { conversationId: string; reason: string; tokenName?: string };
+  reaction: { conversationId: string; messageId: string; action: 'add'; reaction: Reaction } | { conversationId: string; messageId: string; action: 'remove'; userId: string; emoji: string };
+  poll_created: { conversationId: string; messageId: string; pollId: string };
+  read_receipt: { conversationId: string; readBy: string; readAt: string };
+  member_joined: { conversationId: string; user: User };
+  message_pinned: { conversationId: string; pinnedMessage: Record<string, unknown> };
+  message_unpinned: { conversationId: string };
+  connection: { state: ConnectionState };
+  resync: { reason: 'connected' | 'reconnected' };
+}
+export type ApeIMEvent = { [K in keyof EventData]: { type: K; data: EventData[K] } }[keyof EventData];

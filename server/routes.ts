@@ -26,10 +26,18 @@ import { updateProfileSchema, toPublicUser } from "@shared/userProfile";
 import { validUploadMetadata } from "./replit_integrations/object_storage/uploadPolicy";
 import { AttachmentAccessError } from "./replit_integrations/object_storage/messageAttachments";
 import { AUTH_CHAIN_ID } from "./walletVerification";
-import { consumeRate, findPartnerOrigin, partnerCors, partnerSessionAllowed } from "./partnerPolicy";
+import { consumeRate, findPartnerOrigin, partnerCors, partnerSessionAllowed, partnerRateLimit } from "./partnerPolicy";
+import { registerPartnerManagement } from "./partnerManagement";
+import { PartnerRealtime, publicGraph } from "./partnerRealtime";
+import { registerPartnerWorkflows } from "./partnerWorkflows";
+import { storageEvents } from "./storageEvents";
+import { db } from "./db";
+import { conversationParticipants } from "../shared/schema";
+import { and, eq } from "drizzle-orm";
+import { registerApiContract } from "./apiContract";
 
 // Store connected clients for real-time messaging
-const clients = new Map<string, { ws: WebSocket; session: AuthSession }>();
+const clients = new PartnerRealtime();
 
 // Helper to check if a user is a participant in a conversation
 async function isConversationMember(userId: string, conversationId: string): Promise<boolean> {
@@ -61,7 +69,8 @@ async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   }
   try {
     if (!await partnerSessionAllowed(session, req)) return res.status(403).json({ error: "Partner messaging access disabled" });
-    if (session.partnerId && !consumeRate(`${session.partnerId}:${session.userId}`)) {
+    if (session.partnerId && (!consumeRate(`partner:${session.partnerId}`, await partnerRateLimit(session.partnerId)) ||
+        !consumeRate(`${session.partnerId}:${session.userId}`, await partnerRateLimit(session.partnerId)))) {
       res.set("Retry-After", "60");
       return res.status(429).json({ error: "Partner request limit exceeded" });
     }
@@ -72,33 +81,134 @@ async function authMiddleware(req: Request, res: Response, next: NextFunction) {
 }
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+  registerApiContract(app);
   app.use(partnerCors());
   app.use("/api", protectCookieRequests);
+  app.use("/api", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const routePath = req.path;
+    const json = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      const accountResponse = routePath === "/users/me" || routePath === "/auth/verify" ||
+        (req.method === "PATCH" && routePath === `/users/${req.authSession?.userId}`);
+      return json(accountResponse ? body : publicGraph(body));
+    }) as typeof res.json;
+    next();
+  });
+  registerPartnerManagement(app, authMiddleware, id => clients.revokePartner(id));
+  registerPartnerWorkflows(app, authMiddleware, clients);
+
+  const publishConversation = async (id: string, type = "conversation_updated") => {
+    const conversation = await storage.getConversationWithDetails(id);
+    if (!conversation) return;
+    if (conversation.lastMessage) {
+      conversation.lastMessage.sender = await storage.getUser(conversation.lastMessage.senderId);
+    }
+    for (const participant of conversation.participants) {
+      if (participant.hiddenAt) continue;
+      const counts = await storage.getUnreadCounts(participant.userId);
+      const unreadCount = counts.find(c => c.conversationId === id)?.unreadCount || 0;
+      clients.send(participant.userId, type, { conversation: { ...conversation, unreadCount } });
+      clients.send(participant.userId, "unread_updated", { conversationId: id, unreadCount });
+    }
+  };
+  const onConversation = (id: string) => { void publishConversation(id).catch(() => console.error("Conversation event delivery failed")); };
+  storageEvents.on("conversation", onConversation);
+  httpServer.on("close", () => storageEvents.off("conversation", onConversation));
+
+  const publishFriends = async (userId: string) => {
+    clients.send(userId, "friends_updated", {
+      ...await storage.getFriends(userId), pending: await storage.getPendingFriendRequests(userId),
+    });
+  };
+  const publishPresence = async (userId: string) => {
+    const user = await storage.getUser(userId);
+    if (!user) return;
+    const { friends } = await storage.getFriends(userId);
+    for (const friend of friends) clients.send(friend.friendId, "presence_updated", { user: toPublicUser(user) });
+  };
+  // New events are additive; keep the legacy event names for older clients.
+  app.use("/api", (req, res, next) => {
+    const routePath = req.path;
+    res.on("finish", () => {
+      if (res.statusCode >= 400 || !req.authSession) return;
+      const publish = async () => {
+        const path = routePath;
+        if (req.method === "POST" && path.startsWith("/friends")) {
+          await publishFriends(req.authSession!.userId);
+          const otherId = path.match(/^\/friends\/([^/]+)\/accept$/)?.[1] || req.body?.friendId;
+          if (typeof otherId === "string") await publishFriends(otherId);
+        } else if (req.method === "DELETE" && /^\/friends\/[^/]+$/.test(path)) {
+          await publishFriends(req.authSession!.userId);
+          await publishFriends(decodeURIComponent(path.split("/")[2]));
+        } else if (req.method === "PATCH" && path.startsWith("/users/")) {
+          await publishPresence(req.authSession!.userId);
+        }
+        const poll = path.match(/^\/polls\/([^/]+)\/vote$/);
+        if (poll && ["POST", "DELETE"].includes(req.method)) {
+          const message = await storage.getPollMessageByOption(poll[1]);
+          if (!message) return;
+          const conversation = await storage.getConversationWithDetails(message.conversationId);
+          for (const participant of conversation?.participants || []) {
+            clients.send(participant.userId, "poll_updated", {
+              conversationId: message.conversationId, messageId: message.id,
+              poll: await storage.getPollWithDetails(message.id, participant.userId),
+            });
+          }
+        }
+      };
+      void publish().catch(() => console.error("Partner event delivery failed"));
+    });
+    next();
+  });
   // WebSocket setup for real-time messaging
-  const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
+  // Only claim chat upgrades. A path-bound WebSocketServer attached directly
+  // to HTTP also rejects Vite's /vite-hmr upgrades before Vite can handle them.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 65536 });
+  const upgradeChat: Parameters<Server["on"]>[1] = (request: any, socket: any, head: any) => {
+    let pathname: string;
+    try { pathname = new URL(request.url || "/", "http://chat.internal").pathname; } catch { socket.destroy(); return; }
+    if (pathname !== "/ws") return;
+    wss.handleUpgrade(request, socket, head, connection => wss.emit("connection", connection, request));
+  };
+  httpServer.on("upgrade", upgradeChat);
+  const sessionCheck = setInterval(() => clients.recheck(), 15000);
+  sessionCheck.unref();
+  httpServer.on("close", () => {
+    clearInterval(sessionCheck);
+    httpServer.off("upgrade", upgradeChat);
+    wss.close();
+  });
 
   wss.on("connection", (ws, req) => {
     let authenticatedSession: AuthSession | null = null;
     let authenticatedToken: string | undefined;
+    let authenticating = false;
+    const authTimeout = setTimeout(() => { if (!authenticatedSession) ws.close(1008, "Authentication required"); }, 10000);
+    authTimeout.unref();
 
     ws.on("message", async (data) => {
       try {
         const message = JSON.parse(data.toString());
 
         if (message.type === "auth") {
+          if (authenticatedSession || authenticating) { ws.close(1008, "Already authenticated"); return; }
+          authenticating = true;
           // Authenticate WebSocket connection with session token
           const cookieToken = cookieSessionToken(req);
           const token = cookieToken ? (isSameOrigin(req) ? cookieToken : undefined) : message.sessionToken;
           const session = typeof token === "string" ? getSession(token) : undefined;
-          const originId = req.headers.origin && !isSameOrigin(req) ? await findPartnerOrigin(req) : undefined;
+          const originId = req.headers.origin && !isSameOrigin(req) ? await findPartnerOrigin(req, message.partnerId) : undefined;
           const originAllowed = !req.headers.origin || isSameOrigin(req) || !!originId;
           if (session && originAllowed && (!originId || originId === session.partnerId) && await partnerSessionAllowed(session)) {
             authenticatedSession = session;
             authenticatedToken = token;
-            clients.set(session.userId, { ws, session });
+            if (!clients.add(ws, session, token!)) return;
+            clearTimeout(authTimeout);
             // Update user status to online
             await storage.updateUser(session.userId, { status: "online" });
             ws.send(JSON.stringify({ type: "auth_success", userId: session.userId }));
+            void publishPresence(session.userId).catch(() => {});
           } else {
             ws.send(JSON.stringify({ type: "auth_error", error: "Invalid session" }));
             ws.close();
@@ -112,11 +222,20 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           ws.close(1008, "Session expired");
           return;
         }
-        if (!await partnerSessionAllowed(authenticatedSession) || !consumeRate(`ws:${authenticatedSession.partnerId || "app"}:${authenticatedSession.userId}`, 120)) {
+        if (!await partnerSessionAllowed(authenticatedSession) || !consumeRate(`ws:${authenticatedSession.partnerId || "app"}:${authenticatedSession.userId}`,
+          authenticatedSession.partnerId ? await partnerRateLimit(authenticatedSession.partnerId) : 120) ||
+          (authenticatedSession.partnerId && !consumeRate(`partner:${authenticatedSession.partnerId}`, await partnerRateLimit(authenticatedSession.partnerId)))) {
           ws.close(1008, "Access denied"); return;
         }
 
         if (message.type === "message") {
+          if (!z.object({
+            conversationId: z.string().min(1).max(255),
+            content: z.string().min(1).max(10000),
+            formatting: z.object({ bold: z.boolean().optional(), italic: z.boolean().optional(), underline: z.boolean().optional(), color: z.string().max(20).optional() }).strict().optional(),
+          }).safeParse(message).success) {
+            ws.send(JSON.stringify({ type: "error", error: "Invalid message" })); return;
+          }
           // Verify user is a member of the conversation
           const isMember = await isConversationMember(authenticatedSession.userId, message.conversationId);
           if (!isMember) {
@@ -148,6 +267,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         }
 
         if (message.type === "typing") {
+          if (typeof message.conversationId !== "string" || message.conversationId.length > 255) return;
           // Verify user is a member of the conversation
           const isMember = await isConversationMember(authenticatedSession.userId, message.conversationId);
           if (!isMember) {
@@ -156,13 +276,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
           const conv = await storage.getConversationWithDetails(message.conversationId);
           if (conv) {
+            const typingUser = await storage.getUser(authenticatedSession.userId);
             conv.participants.forEach((p: any) => {
               if (p.userId !== authenticatedSession!.userId) {
                 const client = clients.get(p.userId);
                 if (client && client.ws.readyState === WebSocket.OPEN) {
                   client.ws.send(JSON.stringify({
                     type: "typing",
-                    data: { userId: authenticatedSession!.userId, conversationId: message.conversationId },
+                    data: { userId: authenticatedSession!.userId, user: typingUser ? toPublicUser(typingUser) : undefined, conversationId: message.conversationId },
                   }));
                 }
               }
@@ -179,9 +300,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     });
 
     ws.on("close", async () => {
+      clearTimeout(authTimeout);
+      clients.remove(ws);
       if (authenticatedSession) {
-        clients.delete(authenticatedSession.userId);
-        await storage.updateUser(authenticatedSession.userId, { status: "offline" });
+        if (!clients.has(authenticatedSession.userId)) {
+          await storage.updateUser(authenticatedSession.userId, { status: "offline" });
+          void publishPresence(authenticatedSession.userId).catch(() => {});
+        }
       }
     });
   });
@@ -207,7 +332,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(400).json({ error: "Wallet address required" });
       }
 
-      const challenge = generateAuthChallenge(walletAddress);
+      const challenge = generateAuthChallenge(walletAddress, req.partnerOriginId);
       return res.json({ challenge, chainId: AUTH_CHAIN_ID });
     } catch (error: any) {
       console.error("Challenge generation error");
@@ -224,7 +349,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(400).json({ error: "Wallet address and signature required" });
       }
 
-      const result = await verifyAuthSignature(walletAddress, signature);
+      const result = await verifyAuthSignature(walletAddress, signature, req.partnerOriginId);
       if (!result.valid) {
         return res.status(401).json({ error: result.error });
       }
@@ -441,6 +566,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // NFT routes - Fetch NFTs from wallet using ApeChain
+  app.get("/api/users/me/nfts", authMiddleware, (req, _res, next) => {
+    req.url = `/api/nfts/${encodeURIComponent(req.authSession!.walletAddress)}`;
+    next();
+  });
   app.get("/api/nfts/:walletAddress", authMiddleware, async (req, res) => {
     try {
       const { walletAddress } = req.params;
@@ -756,8 +885,24 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // Mark conversation as read
   app.post("/api/conversations/:id/read", authMiddleware, async (req, res) => {
     try {
+      if (!await isConversationMember(req.authSession!.userId, req.params.id)) return res.sendStatus(403);
       const marked = await storage.markMessagesAsRead(req.params.id, req.authSession!.userId);
-      return res.json({ marked });
+      const user = await storage.getUser(req.authSession!.userId);
+      if (user?.readReceiptsEnabled) {
+        const page = await storage.getMessages(req.params.id, 50);
+        for (const message of page.messages.filter(m => m.senderId !== user.id)) {
+          await storage.addMessageReadReceipt(message.id, user.id);
+        }
+        const conversation = await storage.getConversationWithDetails(req.params.id);
+        for (const p of conversation.participants) {
+          if (p.userId !== user.id) clients.send(p.userId, "read_receipt", {
+            conversationId: req.params.id, readBy: user.id, readAt: new Date().toISOString(),
+          });
+        }
+      }
+      await publishConversation(req.params.id);
+      clients.send(req.authSession!.userId, "conversation_read", { conversationId: req.params.id, unreadCount: 0 });
+      return res.json({ marked, markedRead: marked, readReceiptsEnabled: !!user?.readReceiptsEnabled });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
@@ -787,7 +932,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!isGroup && participantIds.length === 1) {
         const existing = await storage.findDirectConversation(userId, participantIds[0]);
         if (existing) {
+          await db.update(conversationParticipants).set({ hiddenAt: null }).where(and(
+            eq(conversationParticipants.conversationId, existing.id), eq(conversationParticipants.userId, userId)));
           const withDetails = await storage.getConversationWithDetails(existing.id);
+          await publishConversation(existing.id, "conversation_created");
           return res.json(withDetails);
         }
       }
@@ -798,6 +946,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       );
 
       const withDetails = await storage.getConversationWithDetails(conversation.id);
+      await publishConversation(conversation.id, "conversation_created");
       return res.json(withDetails);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
@@ -830,8 +979,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(403).json({ error: "Not a member of this conversation" });
       }
 
-      const limit = parseInt(req.query.limit as string) || 50;
+      const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
       const cursor = req.query.cursor as string | undefined;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100 || (cursor && !Number.isFinite(Date.parse(cursor)))) {
+        return res.status(400).json({ error: "Invalid message pagination" });
+      }
       const result = await storage.getMessages(req.params.id, limit, cursor);
       return res.json(result);
     } catch (error: any) {
@@ -897,65 +1049,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (error instanceof AttachmentAccessError) {
         return res.status(403).json({ error: error.message });
       }
-      return res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Mark messages in a conversation as read
-  app.post("/api/conversations/:id/read", authMiddleware, async (req, res) => {
-    try {
-      const userId = req.authSession!.userId;
-      
-      // Verify user is a member of the conversation
-      const isMember = await isConversationMember(userId, req.params.id);
-      if (!isMember) {
-        return res.status(403).json({ error: "Not a member of this conversation" });
-      }
-
-      // Check if user has read receipts enabled
-      const user = await storage.getUser(userId);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      // Only mark as read if user has read receipts enabled
-      if (!user.readReceiptsEnabled) {
-        return res.json({ markedRead: 0, readReceiptsEnabled: false });
-      }
-
-      const count = await storage.markMessagesAsRead(req.params.id, userId);
-      
-      // Also add detailed read receipts for each message (for group chat "seen by")
-      if (count > 0) {
-        const { messages } = await storage.getMessages(req.params.id, 50);
-        const unreadMessages = messages.filter((m) => m.senderId !== userId);
-        for (const msg of unreadMessages) {
-          await storage.addMessageReadReceipt(msg.id, userId);
-        }
-      }
-      
-      // Notify other participants via WebSocket that messages were read
-      const conv = await storage.getConversationWithDetails(req.params.id);
-      if (conv && count > 0) {
-        conv.participants.forEach((p: any) => {
-          if (p.userId !== userId) {
-            const client = clients.get(p.userId);
-            if (client && client.ws.readyState === WebSocket.OPEN) {
-              client.ws.send(JSON.stringify({
-                type: "read_receipt",
-                data: { 
-                  conversationId: req.params.id, 
-                  readBy: userId,
-                  readAt: new Date().toISOString()
-                },
-              }));
-            }
-          }
-        });
-      }
-
-      return res.json({ markedRead: count, readReceiptsEnabled: true });
-    } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
   });
@@ -1142,6 +1235,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
             client.ws.send(JSON.stringify({
               type: "reaction",
               data: { 
+                conversationId: message.conversationId,
                 messageId: req.params.messageId,
                 reaction: { ...reaction, user },
                 action: "add"
@@ -1185,6 +1279,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
             client.ws.send(JSON.stringify({
               type: "reaction",
               data: { 
+                conversationId: message.conversationId,
                 messageId: req.params.messageId,
                 emoji,
                 userId,
@@ -1681,6 +1776,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
 
       const withDetails = await storage.getConversationWithDetails(conversation.id);
+      await publishConversation(conversation.id, "conversation_created");
       return res.json({
         ...withDetails,
         inviteLink: `/invite/${inviteCode}`,
@@ -1810,6 +1906,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         }
       });
 
+      await publishConversation(conversation.id, "conversation_created");
       return res.json(withDetails);
     } catch (error: any) {
       console.error("Error joining token-gated chat");

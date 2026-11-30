@@ -23,6 +23,21 @@ test("expired and replaced challenges cannot authenticate", async () => {
   generateAuthChallenge(account.address);
   const signature = await account.signMessage({ message: old });
   assert.equal((await verifyAuthSignature(account.address, signature)).valid, false);
+  const fresh = generateAuthChallenge(account.address);
+  const freshSignature = await account.signMessage({ message: fresh });
+  const originalNow = Date.now;
+  const issuedAt = Date.now();
+  try {
+    Date.now = () => issuedAt + 6 * 60 * 1000;
+    assert.equal((await verifyAuthSignature(account.address, freshSignature)).valid, false);
+  } finally { Date.now = originalNow; }
+});
+test("a partner challenge cannot be exchanged in a different audience", async () => {
+  const challenge = generateAuthChallenge(account.address, "partner-a");
+  const signature = await account.signMessage({ message: challenge });
+  assert.equal((await verifyAuthSignature(account.address, signature, "partner-b")).valid, false);
+  assert.equal((await verifyAuthSignature(account.address, signature)).valid, false);
+  assert.equal((await verifyAuthSignature(account.address, signature, "partner-a")).valid, true);
 });
 test("1271 and 6492 verification use the chain-aware universal verifier and fail closed", async () => {
   const wrapped = concat([encodeAbiParameters(

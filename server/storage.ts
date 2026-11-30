@@ -51,6 +51,7 @@ import {
   type ScheduledMessage,
   type InsertScheduledMessage,
 } from "@shared/schema";
+import { storageEvents } from "./storageEvents";
 
 export interface IStorage {
   // Users
@@ -344,7 +345,7 @@ export class DatabaseStorage implements IStorage {
       })
       .from(conversationParticipants)
       .innerJoin(conversations, eq(conversationParticipants.conversationId, conversations.id))
-      .where(eq(conversationParticipants.userId, userId))
+      .where(and(eq(conversationParticipants.userId, userId), isNull(conversationParticipants.hiddenAt)))
       .orderBy(desc(conversations.lastMessageAt));
 
     return result.map((r) => r.conversation);
@@ -545,10 +546,17 @@ export class DatabaseStorage implements IStorage {
       .set({ lastMessageAt: new Date() })
       .where(eq(conversations.id, message.conversationId));
 
+    await db.update(conversationParticipants).set({ hiddenAt: null })
+      .where(eq(conversationParticipants.conversationId, message.conversationId));
+    storageEvents.emit("conversation", message.conversationId);
     return msg;
   }
 
   async markMessagesAsRead(conversationId: string, userId: string): Promise<number> {
+    // Unread state belongs to a participant, not to the shared message row.
+    await db.update(conversationParticipants).set({ lastReadAt: new Date() }).where(and(
+      eq(conversationParticipants.conversationId, conversationId), eq(conversationParticipants.userId, userId)));
+    if (!(await this.getUser(userId))?.readReceiptsEnabled) return 0;
     // Mark all messages in the conversation as read (except ones sent by this user)
     const result = await db
       .update(messages)
@@ -1001,7 +1009,7 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(
           ne(messages.senderId, userId),
-          sql`${messages.readAt} IS NULL`
+          or(isNull(conversationParticipants.lastReadAt), sql`${messages.createdAt} > ${conversationParticipants.lastReadAt}`)
         )
       )
       .groupBy(messages.conversationId);

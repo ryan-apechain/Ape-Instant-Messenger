@@ -1,83 +1,79 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useApeIM } from '../context';
 import type { Conversation, ConversationsContextValue } from '../types';
 
 export function useConversations(): ConversationsContextValue {
-  const { apiUrl, sessionToken, isConnected } = useApeIM();
+  const { client, sessionToken, user } = useApeIM();
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-
-  const fetchConversations = useCallback(async () => {
+  const generation = useRef(0);
+  const revision = useRef(0);
+  const changed = useRef(new Map<string, number>());
+  const removed = useRef(new Set<string>());
+  const upsert = useCallback((conversation: Conversation) => {
+    changed.current.set(conversation.id, ++revision.current);
+    removed.current.delete(conversation.id);
+    setConversations(current => [conversation, ...current.filter(c => c.id !== conversation.id)]);
+  }, []);
+  const refetch = useCallback(async () => {
     if (!sessionToken) return;
-    
+    const epoch = generation.current;
+    const startedAt = revision.current;
     setIsLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/conversations`, {
-        headers: { 'X-Session-Token': sessionToken }
+      const list = await client.listConversations();
+      if (epoch !== generation.current) return;
+      setConversations(current => {
+        const merged = new Map(list.filter(c => !removed.current.has(c.id)).map(c => [c.id, c]));
+        for (const conversation of current) if ((changed.current.get(conversation.id) || 0) > startedAt) merged.set(conversation.id, conversation);
+        return [...merged.values()].sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || ''));
       });
-      if (!res.ok) throw new Error('Failed to fetch conversations');
-      const data = await res.json();
-      setConversations(data);
       setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [apiUrl, sessionToken]);
+    } catch (cause) { if (epoch === generation.current) setError(cause instanceof Error ? cause : new Error('Conversation request failed')); }
+    finally { if (epoch === generation.current) setIsLoading(false); }
+  }, [client, sessionToken]);
 
   useEffect(() => {
-    if (isConnected) {
-      fetchConversations();
-    } else {
-      setConversations([]);
-      setIsLoading(false);
+    generation.current++;
+    changed.current.clear(); removed.current.clear();
+    setConversations([]); setError(null);
+    if (!sessionToken) { setIsLoading(false); return; }
+    void refetch();
+    return () => { generation.current++; };
+  }, [sessionToken, refetch]);
+
+  useEffect(() => client.subscribe(event => {
+    if (event.type === 'membership_revoked') {
+      removed.current.add(event.data.conversationId);
+      setConversations(current => current.filter(c => c.id !== event.data.conversationId));
     }
-  }, [isConnected, fetchConversations]);
+    if (event.type === 'conversation_created' || event.type === 'conversation_updated') upsert(event.data.conversation);
+    if (event.type === 'unread_updated' || event.type === 'conversation_read') {
+      changed.current.set(event.data.conversationId, ++revision.current);
+      setConversations(current => current.map(c => c.id === event.data.conversationId ? { ...c, unreadCount: event.data.unreadCount } : c));
+    }
+    if (event.type === 'conversation_removed') {
+      if (event.data.userId === user?.id) {
+        removed.current.add(event.data.conversationId);
+        setConversations(current => current.filter(c => c.id !== event.data.conversationId));
+      } else {
+        setConversations(current => current.map(c => c.id === event.data.conversationId ? { ...c, participants: c.participants.filter(p => p.userId !== event.data.userId) } : c));
+      }
+    }
+    if (event.type === 'presence_updated') setConversations(current => current.map(c => ({
+      ...c, participants: c.participants.map(p => p.userId === event.data.user.id ? { ...p, user: event.data.user } : p),
+    })));
+    if (event.type === 'resync') void refetch();
+  }), [client, refetch, upsert, user?.id]);
 
-  const startConversation = useCallback(async (userId: string): Promise<Conversation> => {
-    if (!sessionToken) throw new Error('Not authenticated');
-
-    const res = await fetch(`${apiUrl}/api/conversations`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        'X-Session-Token': sessionToken 
-      },
-      body: JSON.stringify({ participantIds: [userId], isGroup: false })
-    });
-
-    if (!res.ok) throw new Error('Failed to create conversation');
-    const conversation = await res.json();
-    setConversations(prev => [conversation, ...prev.filter(c => c.id !== conversation.id)]);
-    return conversation;
-  }, [apiUrl, sessionToken, fetchConversations]);
-
-  const createGroup = useCallback(async (name: string, participantIds: string[]): Promise<Conversation> => {
-    if (!sessionToken) throw new Error('Not authenticated');
-
-    const res = await fetch(`${apiUrl}/api/conversations`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        'X-Session-Token': sessionToken 
-      },
-      body: JSON.stringify({ name, participantIds, isGroup: true })
-    });
-
-    if (!res.ok) throw new Error('Failed to create group');
-    const conversation = await res.json();
-    setConversations(prev => [conversation, ...prev.filter(c => c.id !== conversation.id)]);
-    return conversation;
-  }, [apiUrl, sessionToken, fetchConversations]);
-
-  return {
-    conversations,
-    isLoading,
-    error,
-    startConversation,
-    createGroup,
-    refetch: fetchConversations,
-  };
+  const startConversation = useCallback(async (id: string) => {
+    const result = await client.createConversation([id]);
+    upsert(result); return result;
+  }, [client, upsert]);
+  const createGroup = useCallback(async (name: string, ids: string[]) => {
+    const result = await client.createConversation(ids, name, true);
+    upsert(result); return result;
+  }, [client, upsert]);
+  return { conversations, isLoading, error, startConversation, createGroup, refetch };
 }

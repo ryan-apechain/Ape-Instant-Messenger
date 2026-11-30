@@ -143,3 +143,24 @@
 
 .ape-im-typing-dot:nth-child(2) { animation-delay: 0.2s; }
 .ape-im-typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+/* Composable SDK surfaces inherit their host's typography. */
+.ape-im-conversation-list { display: flex; flex-direction: column; gap: 4px; }
+.ape-im-conversation-row { display: flex; align-items: center; gap: 4px; }
+.ape-im-remove-conversation { border: 0; padding: 8px; background: transparent; color: inherit; cursor: pointer; }
+.ape-im-conversation-list .ape-im-conversation-item { display: flex; width: 100%; gap: 12px; align-items: center; padding: 12px; border: 1px solid #8dbbff33; border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.ape-im-conversation-item[aria-current="true"] { background: #0054fa22; border-color: #0054fa; }
+.ape-im-conversation-item > span:nth-child(2) { display: flex; flex: 1; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
+.ape-im-thread { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.ape-im-thread-messages { flex: 1; overflow-y: auto; padding: 12px; }
+.ape-im-thread-messages article { display: flex; gap: 8px; margin-bottom: 16px; }
+.ape-im-thread-messages article.is-own { flex-direction: row-reverse; }
+.ape-im-thread-messages article > div { display: flex; flex-direction: column; max-width: 85%; }
+.ape-im-composer { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; }
+.ape-im-composer textarea { flex: 1; min-width: 120px; min-height: 60px; resize: vertical; padding: 10px; border: 1px solid #8dbbff66; border-radius: 10px; background: transparent; color: inherit; }
+.ape-im-composer button, .ape-im-categories button { border: 1px solid #0054fa; border-radius: 8px; padding: 8px 16px; background: #0054fa; color: white; cursor: pointer; }
+.ape-im-composer button:disabled, .ape-im-categories button:disabled { opacity: .45; cursor: not-allowed; }
+.ape-im-composer p[role="alert"] { flex-basis: 100%; color: #c41e3a; }
+.ape-im-categories form, .ape-im-categories > div, .ape-im-categories label { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px; align-items: center; }
+.ape-im-categories input, .ape-im-categories select { padding: 8px; border: 1px solid #8dbbff66; border-radius: 6px; background: transparent; color: inherit; }
+.ape-im-thread :focus-visible, .ape-im-conversation-list :focus-visible, .ape-im-categories :focus-visible { outline: 2px solid #8dbbff; outline-offset: 3px; }
