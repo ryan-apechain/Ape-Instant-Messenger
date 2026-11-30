@@ -2,14 +2,15 @@
 @import "./chat-landing.css";
 
 .ape-chat {
-  --ape-bg: #020315; --ape-deep: #020315; --ape-panel: #07112d; --ape-panel-hi: #0b1839;
-  --ape-line: rgba(226,240,255,.14); --ape-line-strong: rgba(226,240,255,.25);
-  --ape-blue: #0054fa; --ape-sky: #e2f0ff; --ape-ink: #e2f0ff; --ape-muted: #91a7cb;
-  --ape-subtle: #8298bd; --ape-pink: #f2b6e6; --ape-purple: #b9a6ff;
+  --ape-bg: #020315; --ape-deep: #000000; --ape-panel: #07122e; --ape-panel-hi: #0c1d42;
+  --ape-line: rgba(226,240,255,.15); --ape-line-strong: rgba(226,240,255,.27);
+  --ape-blue: #0054fa; --ape-gn: #002787; --ape-sky: #e2f0ff; --ape-ink: #e2f0ff; --ape-muted: #aabbd8;
+  --ape-subtle: #91a5c7; --ape-pink: #f2b6e6; --ape-purple: #b9a6ff;
   --background: 227 80% 7%; --foreground: 210 100% 94%; --muted: 224 55% 14%; --muted-foreground: 214 30% 72%;
   --border: 223 45% 20%; --card: 225 70% 10%; --card-foreground: 210 100% 94%;
   color: var(--ape-ink); background: var(--ape-bg); font-family: "DM Sans",sans-serif;
   height: 100dvh; min-height: 0; overflow: hidden; -webkit-font-smoothing: antialiased;
+  line-height: 1.4;
 }
 .ape-chat[data-theme="light"] {
   --ape-bg: #f1f6ff; --ape-deep: #e2edff; --ape-panel: #fff; --ape-panel-hi: #e2edff;
@@ -46,9 +47,9 @@
 .ape-chat .ape-chat__avatar--tiny { width: 30px; height: 30px; border-radius: 10px; font-size: 10px; }
 .ape-chat__self .ape-chat__avatar, .group-avatar { background: linear-gradient(145deg,#d5c8ff,#a391f2); }
 .ape-chat__workspace { display: grid; grid-template-columns: 310px minmax(0,1fr) 266px; min-height: 0; flex: 1; position: relative; }
-.ape-chat__sidebar { border-right: 1px solid var(--ape-line); background: var(--ape-bg); display: flex; min-height: 0; flex-direction: column; }
+.ape-chat__sidebar { border-right: 1px solid var(--ape-line); background: linear-gradient(180deg,rgba(0,39,135,.18),transparent 260px),var(--ape-bg); display: flex; min-height: 0; flex-direction: column; }
 .ape-chat__sidebar-head { padding: 27px 20px 17px; }
-.ape-chat__eyebrow { font: 10px "DM Mono",monospace; letter-spacing: .14em; color: var(--ape-sky); text-transform: uppercase; }
+.ape-chat__eyebrow { font: 700 10px/1.2 var(--font-body); letter-spacing: .12em; color: var(--ape-sky); text-transform: uppercase; }
 .ape-chat__section-title { font-size: 30px; line-height: .95; margin: 4px 0 16px; }
 .ape-chat__search { display: block; position: relative; }
 .ape-chat__search-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--ape-subtle); }
@@ -80,7 +81,7 @@
 .ape-chat__sidebar-foot > span { display: flex; align-items: center; gap: 7px; }
 .ape-chat__icon-button { width: 35px; height: 35px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1px solid transparent; background: transparent; color: var(--ape-muted); border-radius: 10px; transition: background-color 160ms; }
 .ape-chat__icon-button:hover { color: var(--ape-ink); background: var(--ape-panel-hi); border-color: var(--ape-line); }
-.ape-chat__thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: radial-gradient(ellipse at 48% 0%,rgba(0,84,250,.08),transparent 34%),var(--ape-bg); }
+.ape-chat__thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: radial-gradient(ellipse at 50% 0%,rgba(0,84,250,.11),transparent 35%),var(--ape-bg); }
 .ape-chat__empty { padding: 25px 16px; color: var(--ape-muted); font-size: 12px; text-align: center; line-height: 1.6; }
 .ape-chat__empty button { color: var(--ape-sky); text-decoration: underline; margin-left: 4px; }
 .ape-chat__context { min-height: 0; overflow-y: auto; border-left: 1px solid var(--ape-line); background: var(--ape-bg); padding: 25px 18px 20px; }
@@ -110,7 +111,7 @@
 .ape-chat .retro-button:hover { background: var(--ape-panel-hi); }
 .ape-chat .retro-button--ghost { border-color: transparent; background: transparent; }
 .ape-chat .retro-button--default { color: var(--ape-ink); background: transparent; border-color: var(--ape-line-strong); }
-.ape-chat .retro-button--primary { background: var(--ape-blue); border-color: rgba(141,187,255,.3); color: #fff; }
+.ape-chat .retro-button--primary { background: var(--ape-blue); border-color: var(--ape-blue); color: #fff; }
 .ape-chat .retro-button--primary:hover { background: #1766ff; }
 .ape-chat .brand-button-label { min-height: 30px; border-radius: 5px !important; font: 700 21px/1 var(--font-display); letter-spacing: 0; }
 
@@ -151,6 +152,8 @@
   .ape-chat__mobile-bottom button { display: flex; align-items: center; flex-direction: column; gap: 4px; border: 0; background: transparent; color: var(--ape-subtle); font: 10px "DM Mono",monospace; min-height: 44px; justify-content: center; min-width: 64px; }
   .ape-chat__mobile-bottom button.is-active { color: var(--ape-sky); }
 }
+
+.ape-chat :is(a,button,input,textarea,summary) { transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease; }
 @media (prefers-reduced-motion: reduce) {
   .ape-chat *, .ape-chat *::before, .ape-chat *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

@@ -5,5 +5,4 @@
 - [Private upload boundaries](private-upload-boundaries.md) — enforce actual upload bytes server-side; legacy media access must come from saved message references.
 - [Merge marker detection](merge-marker-detection.md) — completion checks can mistake decorative equals-sign comments for unresolved conflicts.
 - [Dependency compatibility checks](dependency-compatibility.md) — test wallet schemas and module-format boundaries when overriding transitive dependencies.
-- [Chat redesign direction](chat-redesign-direction.md) — use Rolodex as a read-only brand reference; chat.apechain.com is the intended future domain.
 - [Wallet UI testing boundaries](wallet-ui-testing.md) — scope browser API fixtures to the app origin; external wallet bootstrap calls must remain separate.

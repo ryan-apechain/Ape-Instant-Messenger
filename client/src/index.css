@@ -43,6 +43,8 @@
   --brand-ink: #020315;
   --brand-pale: #e2f0ff;
   --brand-white: #ffffff;
+  --brand-gn-blue: #002787;
+  --brand-anchor-black: #000000;
   --font-display: "Manuka", Impact, sans-serif;
   --font-body: "DM Sans", sans-serif;
   --type-navigation: clamp(1.375rem, 2.407vw, 2.167rem); /* 26pt / 34.67px */
@@ -224,7 +226,7 @@
     font-family: var(--font-body);
     font-size: var(--type-body);
     font-weight: 400;
-    line-height: 1.65;
+    line-height: 1.4;
   }
 }
 

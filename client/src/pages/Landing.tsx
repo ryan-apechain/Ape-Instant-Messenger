@@ -66,7 +66,7 @@ export default function Landing() {
         <a href="/docs" className="ape-chat__profile-action" data-testid="button-view-docs">Explore the API <ArrowRight size={17} /></a>
       </section>
     </main>
-    <footer className="landing-footer"><ChatBrand /><span>Built on ApeChain. Made for your people.</span><a href="/docs">API documentation</a></footer>
+    <footer className="landing-footer"><ChatBrand /><span>Built on ApeChain. Made for your people.</span><a href="/docs">API documentation</a><a href="https://apechain.com" target="_blank" rel="noreferrer">ApeChain.com <ArrowRight size={13} /></a></footer>
     <ProfileModal isOpen={showProfileSetup} onClose={() => { setShowProfileSetup(false); navigate("/messenger"); }} isInitialSetup />
   </div>;
 }

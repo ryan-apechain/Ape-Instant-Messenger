@@ -30,6 +30,7 @@ test("brand type tokens preserve the supplied desktop point sizes and palette", 
   }
   for (const [token, color] of Object.entries({
     "--brand-blue": "#0054fa", "--brand-ink": "#020315", "--brand-pale": "#e2f0ff", "--brand-white": "#ffffff",
+    "--brand-gn-blue": "#002787", "--brand-anchor-black": "#000000",
   })) assert.equal(tokens.get(token)?.toLowerCase(), color);
 });
 
@@ -39,10 +40,10 @@ test("marketing headings and body roles use the intended brand font families", (
   const h3 = declarations(landingCSS, ".landing-feature-grid h3").get("font") || "";
   const body = declarations(landingCSS, ".landing-feature-grid p").get("font") || "";
   const eyebrows = declarations(landingCSS, ".ape-chat--landing .ape-chat__eyebrow").get("font") || "";
-  assert.match(h1, /700.*var\(--type-h1\).*var\(--font-display\)/);
-  assert.match(h2, /700.*var\(--type-h2\).*var\(--font-display\)/);
-  assert.match(h3, /700.*var\(--type-h3\).*var\(--font-body\)/);
-  assert.match(body, /400.*var\(--type-body\).*var\(--font-body\)/);
+  assert.match(h1, /700.*var\(--type-h1\)\/1 var\(--font-display\)/);
+  assert.match(h2, /700.*var\(--type-h2\)\/1 var\(--font-display\)/);
+  assert.match(h3, /700.*var\(--type-h3\)\/1\.2 var\(--font-body\)/);
+  assert.match(body, /400.*var\(--type-body\)\/1\.4 var\(--font-body\)/);
   assert.match(eyebrows, /700.*var\(--type-eyebrow\).*var\(--font-body\)/);
 });
 
@@ -84,4 +85,12 @@ test("mobile type tokens follow desktop tokens without depending on route import
   assert.ok(responsivePosition > desktopPosition);
   assert.equal(mobileBody, "1rem");
   assert.equal(mobileButton, "1.375rem");
+});
+
+test("landing sign-in actions stay on one line with a touch-friendly target", () => {
+  const headerButton = declarations(landingCSS, ".ape-chat.ape-chat--landing .landing-nav .retro-button");
+  assert.equal(headerButton.get("white-space"), "nowrap");
+  assert.equal(headerButton.get("flex-shrink"), "0");
+  assert.ok(parseFloat(headerButton.get("min-height") || "0") >= 44);
+  assert.equal(declarations(landingCSS, ".ape-chat.ape-chat--landing").get("overflow-x"), "clip");
 });
