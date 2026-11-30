@@ -5,16 +5,8 @@
 /* Manuka Font - ApeChain Brand Headlines */
 @font-face {
   font-family: 'Manuka';
-  src: url('/fonts/Manuka-Bold.otf') format('opentype');
+  src: url('/fonts/Manuka-Bold.otf?v=b8eda085') format('opentype');
   font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Manuka';
-  src: url('/fonts/Manuka-Black.otf') format('opentype');
-  font-weight: 900;
   font-style: normal;
   font-display: swap;
 }
